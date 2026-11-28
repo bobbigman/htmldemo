@@ -81,6 +81,9 @@
 
     var h = LJU.pageHead('订单进度看板', '第2项 · 工单汇报自动回写',
       '对应《开发评估方案》第 2 项，默认规则 B6～B8：车间汇报、入库后，良品/不良/报废数和收率、产率自动回写到这张列表和销售订单，不用再手工对数。');
+    h += '<div class="note" style="border:1px solid #c3d2e2;border-radius:2px;margin-bottom:12px;background:#f8fbfe">' +
+      '<b>请客户确认：</b>金蝶标准功能里已经内置了「订单进度跟踪」。打开本页后请对照一下——若您要的就是标准里那张，请直接告诉我们，避免和本次二次开发的「订单进度看板（把工单进度回写到销售订单/列表）」弄混。' +
+      '</div>';
     h += '<div class="panel"><div class="k3-menubar">' +
       '<span class="mi off dd" data-off="1">过滤</span><button class="mi" id="btnRef">刷新</button><span class="sep"></span>' +
       '<span class="mi off dd" data-off="1">业务操作</span><span class="mi off dd" data-off="1">业务查询</span><span class="sep"></span>' +
