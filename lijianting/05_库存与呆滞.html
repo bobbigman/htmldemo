@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>库存与呆滞</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  .k3-menubar .mi.newfn{border:1.5px dashed #e8a33d;background:#fffaf0;color:#a35a00;font-weight:600}
+  .k3-menubar .mi.newfn:hover{background:#ffeccc;color:#a35a00}
+  .filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0 10px}
+  .filters label{color:#6b7f99}
+  .perf-box{border:1px solid #e4ebf3;border-radius:4px;padding:10px 12px;margin-bottom:10px;background:#fbfdff}
+  .perf-box .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .foot-small{font-size:12px;color:#8a9ab0;margin-top:8px}
+  td.chg{background:#fff1d6 !important;color:#a35a00;font-weight:700}
+  tr.chgrow td{background:#fffaf0}
+  .sumline{padding:8px 12px;font-size:12px;color:#555;background:var(--k3-foot);border-top:1px solid #edf1f7}
+  .sumline b{color:#b02a1c}
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+
+<script>
+(function () {
+  'use strict';
+  var PLAN_NO = 'MRP-2611270001';
+  var PRESET = { RM005: 300, RM004: 15, RM003: 80, PK002: 5000 };
+  var tab = 'inv';          // inv | dull
+  var whFilter = '';        // 即时库存仓库筛选
+  var perfRole = '';        // '' | sales | buyer | pmc
+  var perfPerson = '';
+  var changed = {};         // 本次导入有变化的物料：code -> 原安全库存
+  var ROLES = { sales: '业务员', buyer: '采购员', pmc: 'PMC' };
+
+  function st() { return LJ.state(); }
+  function money(x) { return Math.round(x * 100) / 100; }
+  function matOf(code) { return LJ.mat(code) || { name: code, unit: '', price: 0, safety: 0, demand: 0, age: 0, buyer: '—', pmc: '—', sales: '—' }; }
+
+  /* 汇总行：每个物料一行（B8/B9） */
+  function dullRows() {
+    return st().mats.map(function (m) {
+      var stock = LJ.invQty(m.code);
+      var dull = LJ.dullOf(m.code);
+      return { m: m, stock: stock, dull: dull, amt: money(dull * m.price) };
+    });
+  }
+
+  /* ---------- 页面框架 ---------- */
+  function render() {
+    LJ.reload();
+    var h = LJU.pageHead('库存与呆滞', '新增功能',
+      '对应评估方案第 2 项（B8～B12）：在现有库存报表上加一个「供应呆滞绩效管理」按钮，' +
+      '按业务员 / 采购员 / PMC 汇总呆滞数据，并支持安全库存导入导出。只出汇总数据，不做打分和排名。');
+    h += '<div class="panel">' +
+      '<div class="tabs">' +
+        '<div class="tab' + (tab === 'inv' ? ' on' : '') + '" data-tab="inv">即时库存</div>' +
+        '<div class="tab' + (tab === 'dull' ? ' on' : '') + '" data-tab="dull">供应呆滞表</div>' +
+      '</div>' +
+      '<div id="tabBody"></div>' +
+    '</div>';
+    document.getElementById('app').innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs .tab'), function (el) {
+      el.onclick = function () { tab = el.getAttribute('data-tab'); render(); };
+    });
+    if (tab === 'inv') renderInv(); else renderDull();
+  }
+
+  function toolbar(extra) {
+    var off = ' onclick="LJU.toast(\'金蝶原有功能，演示不操作\')"';
+    return '<div class="k3-menubar">' +
+      '<span class="mi off"' + off + '>刷新</span>' +
+      '<span class="mi off dd"' + off + '>过滤</span><span class="sep"></span>' +
+      '<span class="mi off"' + off + '>列表导出</span>' +
+      '<span class="mi off"' + off + '>打印</span><span class="sep"></span>' +
+      '<span style="flex:1"></span>' + (extra || '') +
+      '<button class="mi newfn" type="button" onclick="LJ_openPerf()">供应呆滞绩效管理</button>' +
+      '</div>';
+  }
+
+  /* ---------- 页签一：即时库存 ---------- */
+  function renderInv() {
+    var rows = st().inv.slice().sort(function (a, b) {
+      return a.code < b.code ? -1 : a.code > b.code ? 1 : (a.wh < b.wh ? -1 : 1);
+    });
+    var whs = [];
+    rows.forEach(function (r) { if (whs.indexOf(r.wh) < 0) whs.push(r.wh); });
+    var show = rows.filter(function (r) { return !whFilter || r.wh === whFilter; });
+    var total = 0;
+    var tb = show.map(function (r) {
+      var m = matOf(r.code); total += r.qty;
+      return '<tr><td>' + LJU.esc(r.code) + '</td><td>' + LJU.esc(m.name) + '</td><td>' + LJU.esc(r.wh) +
+        '</td><td class="num">' + LJU.fmt(r.qty) + '</td><td>' + LJU.esc(m.unit) + '</td></tr>';
+    }).join('');
+    var opt = '<option value="">全部仓库</option>' + whs.map(function (w) {
+      return '<option value="' + LJU.esc(w) + '"' + (w === whFilter ? ' selected' : '') + '>' + LJU.esc(w) + '</option>';
+    }).join('');
+    document.getElementById('tabBody').innerHTML =
+      toolbar('') +
+      '<div class="note">按「物料 + 仓库」一行显示当前即时库存。做了调拨、退料、盘点后，这里的数字会跟着变（每次进页面、切页签都会重新读取）。</div>' +
+      '<div style="padding:8px 14px"><label class="dim">仓库：</label><select id="whSel">' + opt + '</select></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>物料编码</th><th>物料名称</th><th>仓库</th><th class="num">库存数量</th><th>单位</th></tr></thead><tbody>' +
+      (tb || '<tr><td colspan="5" class="empty">没有库存数据</td></tr>') + '</tbody></table></div>' +
+      '<div class="sumline">共 ' + show.length + ' 行（数量合计混合了不同单位，仅作参考：' + LJU.fmt(total) + '）</div>';
+    document.getElementById('whSel').onchange = function () { whFilter = this.value; renderInv(); };
+  }
+
+  /* ---------- 页签二：供应呆滞表 ---------- */
+  function renderDull() {
+    var rows = dullRows(), totAmt = 0, cnt = 0;
+    var tb = rows.map(function (r) {
+      var m = r.m; totAmt += r.amt; if (r.dull > 0) cnt++;
+      return '<tr><td>' + LJU.esc(m.code) + '</td><td>' + LJU.esc(m.name) + '</td><td>' + LJU.esc(m.buyer) +
+        '</td><td>即时库存余额表</td><td class="num">' + LJU.fmt(r.stock) + '</td><td class="num">' + LJU.fmt(m.demand) +
+        '</td><td class="num">' + LJU.fmt(m.safety) + '</td><td class="num">' +
+        (r.dull > 0 ? '<span class="badm">' + LJU.fmt(r.dull) + '</span>' : '<span class="dim">0</span>') +
+        '</td><td class="num">' + (r.amt > 0 ? LJU.fmt(r.amt) : '<span class="dim">0</span>') +
+        '</td><td class="num">' + LJU.fmt(m.age) + '</td></tr>';
+    }).join('');
+    document.getElementById('tabBody').innerHTML =
+      toolbar('') +
+      '<div class="note"><b>计划运算号：' + PLAN_NO + '</b>　库存供应呆滞数 = 库存数量 − 销售订单需求数量 − 安全库存（算出来为负就记 0）。</div>' +
+      '<div class="table-wrap"><table><thead><tr><th>物料编码</th><th>物料名称</th><th>采购员</th><th>供应类型</th>' +
+      '<th class="num">总供应（库存合计）</th><th class="num">销售订单需求</th><th class="num">安全库存</th>' +
+      '<th class="num">库存供应呆滞数</th><th class="num">呆滞金额</th><th class="num">账龄（天）</th></tr></thead><tbody>' +
+      tb + '</tbody></table></div>' +
+      '<div class="sumline">共 ' + rows.length + ' 种物料，其中有呆滞的 <b>' + cnt + '</b> 种；呆滞金额合计 <b>' + LJU.fmt(money(totAmt)) + '</b> 元</div>';
+  }
+
+  /* ---------- 供应呆滞绩效管理（两个入口共用） ---------- */
+  function personList() {
+    if (!perfRole) return [];
+    var seen = {}, out = [];
+    st().mats.forEach(function (m) {
+      var p = m[perfRole];
+      if (p && p !== '—' && !seen[p]) { seen[p] = 1; out.push(p); }
+    });
+    return out;
+  }
+  function filteredRows() {
+    return dullRows().filter(function (r) {
+      if (!perfRole || !perfPerson) return true;
+      return r.m[perfRole] === perfPerson;
+    });
+  }
+
+  function perfBody() {
+    var rows = filteredRows(), totAmt = 0, totDull = 0;
+    var tb = rows.map(function (r) {
+      var m = r.m, isChg = changed.hasOwnProperty(m.code);
+      totAmt += r.amt; totDull += r.dull;
+      return '<tr' + (isChg ? ' class="chgrow"' : '') + '><td>' + LJU.esc(m.code) + '</td><td>' + LJU.esc(m.name) + '</td>' +
+        '<td>' + LJU.esc(m.sales) + '</td><td>' + LJU.esc(m.buyer) + '</td><td>' + LJU.esc(m.pmc) + '</td>' +
+        '<td class="num">' + LJU.fmt(r.stock) + '</td><td class="num">' + LJU.fmt(m.demand) + '</td>' +
+        '<td class="num' + (isChg ? ' chg' : '') + '">' + LJU.fmt(m.safety) +
+        (isChg ? ' <span class="dim">（原 ' + LJU.fmt(changed[m.code]) + '）</span>' : '') + '</td>' +
+        '<td class="num">' + (r.dull > 0 ? '<span class="badm">' + LJU.fmt(r.dull) + '</span>' : '<span class="dim">0</span>') + '</td>' +
+        '<td class="num">' + LJU.fmt(r.amt) + '</td><td class="num">' + LJU.fmt(m.age) + '</td></tr>';
+    }).join('');
+    var roleOpt = '<option value="">全部</option>' + Object.keys(ROLES).map(function (k) {
+      return '<option value="' + k + '"' + (k === perfRole ? ' selected' : '') + '>' + ROLES[k] + '</option>';
+    }).join('');
+    var pl = personList();
+    var perOpt = '<option value="">' + (perfRole ? '全部' + ROLES[perfRole] : '（先选角色）') + '</option>' + pl.map(function (p) {
+      return '<option value="' + LJU.esc(p) + '"' + (p === perfPerson ? ' selected' : '') + '>' + LJU.esc(p) + '</option>';
+    }).join('');
+
+    return '<div class="note" style="border:1px solid #e4ebf3;border-radius:4px;margin-bottom:10px">' +
+        '库存供应呆滞数 = 库存数量 − 销售订单需求数量 − 安全库存；金额、账龄沿用现有分析表口径。<br>计划运算号：' + PLAN_NO + '</div>' +
+      '<h4>① 安全库存导入导出</h4>' +
+      '<div class="perf-box"><div class="row">' +
+        '<button class="btn" type="button" onclick="LJ_tpl()">导出模板</button>' +
+        '<button class="btn primary" type="button" onclick="LJ_import()">模拟导入示例文件</button>' +
+        '<span class="dim">示例文件会把 4 个物料的安全库存调整为：柠檬酸 300、西瓜香精 15、果胶 80、瓶盖 5000；调整后下面的呆滞数立即重算。' +
+        (st().safetyImported ? '　<span class="tag ok">已导入过</span>' : '') + '</span>' +
+      '</div></div>' +
+      '<h4>② 呆滞汇总（按人看）</h4>' +
+      '<div class="filters"><label>角色</label><select id="roleSel" onchange="LJ_role(this.value)">' + roleOpt + '</select>' +
+        '<label>人员</label><select id="personSel" onchange="LJ_person(this.value)"' + (perfRole ? '' : ' disabled') + '>' + perOpt + '</select>' +
+        '<span style="flex:1"></span>' +
+        '<button class="btn primary" type="button" onclick="LJ_export()">导出汇总 Excel</button></div>' +
+      '<div class="table-wrap" style="max-height:340px;border:1px solid #e4ebf3"><table><thead><tr>' +
+        '<th>物料编码</th><th>物料名称</th><th>业务员</th><th>采购员</th><th>PMC</th>' +
+        '<th class="num">库存</th><th class="num">需求</th><th class="num">安全库存</th><th class="num">呆滞数</th><th class="num">呆滞金额</th><th class="num">账龄（天）</th>' +
+        '</tr></thead><tbody>' + (tb || '<tr><td colspan="11" class="empty">没有符合条件的物料</td></tr>') + '</tbody></table></div>' +
+      '<div class="sumline">当前筛选共 ' + rows.length + ' 种物料；呆滞数合计 ' + LJU.fmt(LJ.r4(totDull)) + '，呆滞金额合计 <b>' + LJU.fmt(money(totAmt)) + '</b> 元</div>' +
+      '<div class="foot-small">只出汇总数据，不做绩效打分和排名（B12）。</div>';
+  }
+
+  function refreshPerf() {
+    var b = document.getElementById('perfWrap');
+    if (b) b.innerHTML = perfBody();
+  }
+
+  window.LJ_openPerf = function () {
+    LJ.reload();
+    LJU.openDlg({
+      title: '供应呆滞绩效管理',
+      wide: true,
+      body: '<div id="perfWrap">' + perfBody() + '</div>',
+      okText: '关闭',
+      cancelText: null,
+      onClose: function () { if (tab === 'inv') renderInv(); else renderDull(); }
+    });
+  };
+
+  window.LJ_role = function (v) { perfRole = v; perfPerson = ''; refreshPerf(); };
+  window.LJ_person = function (v) { perfPerson = v; refreshPerf(); };
+
+  window.LJ_tpl = function () {
+    var rows = [['物料编码', '物料名称', '当前安全库存', '新安全库存（请填写）']];
+    st().mats.forEach(function (m) { rows.push([m.code, m.name, m.safety, '']); });
+    LJU.csv('安全库存导入模板.csv', rows);
+    LJU.toast('已导出模板：在最后一列填新安全库存再导入', 'ok');
+  };
+
+  window.LJ_import = function () {
+    var s = st(), n = 0;
+    changed = {};
+    Object.keys(PRESET).forEach(function (code) {
+      var m = LJ.mat(code);
+      if (!m) return;
+      if (m.safety !== PRESET[code]) changed[code] = m.safety;
+      m.safety = PRESET[code];
+      n++;
+    });
+    s.safetyImported = true;
+    LJ.save();
+    refreshPerf();
+    LJU.toast('已导入 ' + n + ' 行（其中 ' + Object.keys(changed).length + ' 行安全库存有变化，已高亮）', 'ok');
+  };
+
+  window.LJ_export = function () {
+    var rows = [['物料编码', '物料名称', '业务员', '采购员', 'PMC', '库存数量', '销售订单需求', '安全库存', '库存供应呆滞数', '呆滞金额', '账龄(天)']];
+    filteredRows().forEach(function (r) {
+      var m = r.m;
+      rows.push([m.code, m.name, m.sales, m.buyer, m.pmc, r.stock, m.demand, m.safety, r.dull, r.amt, m.age]);
+    });
+    var roleName = perfRole ? ROLES[perfRole] : '全部';
+    var person = perfRole && perfPerson ? perfPerson : '全部';
+    LJU.csv('供应呆滞汇总_' + roleName + '_' + person + '.csv', rows);
+    LJU.toast('已导出 ' + (rows.length - 1) + ' 行（用 Excel 打开，中文不会乱码）', 'ok');
+  };
+
+  render();
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !document.getElementById('perfWrap')) render();
+  });
+})();
+</script>
+</body>
+</html>

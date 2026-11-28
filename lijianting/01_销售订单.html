@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>销售订单</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  .page{padding:0 0 48px}
+  .page > #head,.page > #msgbar,.page > .chips{margin-left:19px;margin-right:19px}
+  .page .k3-formtabs{padding:8px 19px 0}
+  .page .k3-card,.page > .panel,.page > .bomwrap{margin-left:19px;margin-right:19px}
+  .k3-btnbar .b.newfn:hover{background:#fff1d6}
+  .k3-sticky{position:sticky;top:0;z-index:20;background:var(--k3-body)}
+  .k3-card{scroll-margin-top:92px}
+  .k3-card.newfn{margin-top:18px;background:#fffaf0}
+  .k3-entrybar{display:flex;padding:0 14px 4px}
+  .k3-entrybar span{padding:0 12px 0 0;margin-right:6px;font-size:12px;color:var(--k3-tool);cursor:pointer;line-height:26px}
+  .k3-entrybar span:hover{color:var(--k3-active)}
+  .sec-pane .table-wrap{padding:0 14px 10px}
+  .k3-formtabs .ft.nw{width:auto;padding:0 12px;color:#a35a00}
+  .k3-formtabs .ft.nw::after{content:"新增";font-size:9px;background:#e8a33d;color:#fff;border-radius:6px;padding:0 4px;margin-left:5px;line-height:14px}
+  .k3-formtabs .ft.nw.on{background:#e8a33d;color:#fff}
+  .k3-formtabs .ft.nw.on::after{background:#fff;color:#a35a00}
+  #secBom.newfn{margin-top:0;background:#fffaf0}
+  /* 关联查询下拉 + 下查弹窗（照现网：964×586、左树 176、标题栏 #ECF0F9） */
+  .k3-pop{position:absolute;z-index:120;min-width:140px;background:#fff;border:1px solid #cfd8e4;box-shadow:0 4px 14px rgba(0,0,0,.16);padding:4px 0}
+  .k3-pop .pi{display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 16px;font-size:13px;color:var(--k3-tool);cursor:pointer}
+  .k3-pop .pi:hover{background:#f0f5fe;color:var(--k3-active)}
+  .k3-pop .pi.off{color:#b5bec9;cursor:default}
+  .k3-pop .pi.off:hover{background:transparent;color:#b5bec9}
+  .k3-pop .sep{height:1px;background:#e4e9f0;margin:4px 0}
+  .k3-note{padding:6px 19px;font-size:12px;color:#5c7390;background:#f8fbfe;border-bottom:1px solid var(--k3-line)}
+  .k3-form{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 12px;padding:6px 14px 4px}
+  .k3-form .r{display:flex;align-items:center;gap:8px;min-width:0}
+  .k3-form .r .k3-inp{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .k3-form .r.wide{grid-column:span 2}
+  .dirty{margin-left:10px;font-size:12px}
+  .msgbar{padding:9px 14px;border-radius:4px;margin-bottom:14px;font-size:12px;line-height:1.7}
+  .msgbar.ok{background:#e2f5ec;color:#0a6b43}
+  .msgbar.err{background:#fde8e6;color:#b02a1c}
+  .msgbar a{color:var(--k3-active);cursor:pointer;text-decoration:underline;margin-left:8px}
+  .qtybox{display:inline-block;padding:5px 10px;margin:4px 0}
+  .qtybox input{width:90px;text-align:right}
+  .bomwrap{margin:16px 0 14px;background:#fff}
+  .bomwrap .panel-h{border-radius:4px 4px 0 0}
+  .bomwrap .foot{padding:10px 14px;border-top:1px solid #edf1f7;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .lvl1 td:nth-child(2){padding-left:26px}
+  .lvl2 td:nth-child(2){padding-left:50px}
+  .lvl0 td{background:#f8fbfe;font-weight:600}
+  .failchk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#a35a00;margin-left:6px;cursor:pointer}
+  .pv-fail{background:#fde8e6;color:#b02a1c;border-radius:4px;padding:8px 12px;margin-bottom:10px}
+  .pv-lock{background:#fff6e6;border:1px dashed #e8a33d;border-radius:4px;padding:8px 12px;margin-bottom:10px}
+  .pv-todo li{margin-left:20px;line-height:1.8}
+  .legend{font-size:12px;color:#8a9ab0;margin:4px 0 8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div id="head"></div>
+
+  <!-- 顶部菜单 + 页签（滚动时钉在上面，和现网一样） -->
+  <div class="k3-sticky">
+    <div class="k3-btnbar" id="k3bar">
+      <button class="b dd" type="button" data-k3="1">新增</button>
+      <button class="b dd" type="button" id="btnSave">保存</button>
+      <button class="b dd off" type="button" data-k3="1">提交</button>
+      <button class="b dd off" type="button" data-k3="1">审核</button>
+      <button class="b" type="button" data-k3="1">下推</button>
+      <button class="b dd" type="button" id="btnRel">关联查询</button>
+      <button class="b dd" type="button" data-k3="1">业务操作</button>
+      <button class="b dd" type="button" data-k3="1">业务查询</button>
+      <button class="b" type="button" data-k3="1">报价评估</button>
+      <button class="b dd" type="button" data-k3="1">前一</button>
+      <button class="b dd" type="button" data-k3="1">后一</button>
+      <button class="b" type="button" id="btnList">列表</button>
+      <button class="b dd" type="button" data-k3="1">选项</button>
+      <button class="b" type="button" data-k3="1">退出</button>
+      <span class="sp"></span>
+      <button class="b newfn" type="button" id="btnXiacha">下游单据（下查）</button>
+      <button class="b newfn" type="button" id="btnToBom">一键转 BOM</button>
+      <button class="b newfn" type="button" id="btnCreate">物料编码/BOM 一键创建</button>
+      <span class="dirty" id="dirty"></span>
+    </div>
+    <div class="k3-formtabs" id="k3tabs">
+      <div class="ft on" data-sec="secBase">基本信息</div>
+      <div class="ft" data-sec="secFin">财务信息</div>
+      <div class="ft" data-sec="secDetail">明细信息</div>
+      <div class="ft nw" data-sec="secBom">订单BOM</div>
+    </div>
+  </div>
+  <div class="k3-note">页签比照金蝶：点哪个只显示哪一块，不往下堆。橙色「订单BOM」是这次二次开发加的；菜单里金蝶原来就有的项点了只提示；<b>保存</b>是真的。</div>
+
+  <div id="msgbar"></div>
+
+  <!-- 演示场景 -->
+  <div class="chips" id="chips">
+    <span class="lbl">演示场景：</span>
+    <button class="chip" type="button" data-sc="1">① 数量 200→260</button>
+    <button class="chip" type="button" data-sc="2">② 数量 200→120</button>
+    <button class="chip" type="button" data-sc="3">③ 删子项「瓶盖」</button>
+    <button class="chip" type="button" data-sc="4">④ 删子项「白砂糖」</button>
+    <button class="chip" type="button" data-sc="5">⑤ 新增子项「外箱」</button>
+    <button class="chip" type="button" data-sc="6">⑥ 联动失败演示</button>
+    <button class="btn sm" type="button" data-sc="0">还原</button>
+    <label class="failchk"><input type="checkbox" id="failChk">模拟下游被锁</label>
+    <span class="dim" style="margin-left:6px">点场景只会预填修改，不会自动保存；点上面的「保存」才联动。</span>
+  </div>
+
+  <!-- 基本信息 -->
+  <div class="k3-card sec-pane" id="secBase">
+    <div class="k3-sec">基本信息</div>
+    <div class="k3-form" id="info"></div>
+  </div>
+
+  <!-- 财务信息（摆设；演示不做内容） -->
+  <div class="k3-card sec-pane" id="secFin" style="display:none">
+    <div class="k3-sec">财务信息 <span class="dim" style="font-size:12px">（演示不做，只为和现网排版一致）</span></div>
+    <div class="k3-form">
+      <div class="r"><span class="k3-lbl req base">结算币别</span><span class="k3-inp">人民币</span></div>
+      <div class="r"><span class="k3-lbl">折扣表</span><span class="k3-inp"></span></div>
+      <div class="r"><span class="k3-lbl base">本位币</span><span class="k3-inp">人民币</span></div>
+      <div class="r"><span class="k3-lbl">未收款金额</span><span class="k3-inp"></span></div>
+      <div class="r"><span class="k3-lbl base">收款条件</span><span class="k3-inp"></span></div>
+      <div class="r"><span class="k3-lbl">税额</span><span class="k3-inp"></span></div>
+      <div class="r"><span class="k3-lbl base">汇率类型</span><span class="k3-inp">固定汇率</span></div>
+      <div class="r"><span class="k3-lbl">累计收款金额</span><span class="k3-inp"></span></div>
+    </div>
+  </div>
+
+  <!-- 明细信息：只放订单行 -->
+  <div class="k3-card sec-pane" id="secDetail">
+    <div class="k3-sec">明细信息</div>
+    <div class="k3-entrybar"><span data-k3="1">新增行</span><span data-k3="1">删除行</span><span data-k3="1">批量填充</span></div>
+    <div class="table-wrap">
+      <table class="k3-grid">
+        <thead><tr><th>序号</th><th>物料编码</th><th>物料名称</th><th>销售单位</th><th>销售数量（可改）</th></tr></thead>
+        <tbody id="detail"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 订单BOM：独立页签，不堆在销售订单下面 -->
+  <div class="k3-card sec-pane newfn" id="secBom" style="display:none">
+    <div class="k3-sec">订单界面 BOM <span class="dim" style="font-size:12px">改数量、加减子项，「本单需求数量」马上重算；点「保存」时下游单据一起跟着改</span></div>
+    <div class="table-wrap" id="bomPanel">
+      <table class="k3-grid">
+        <thead><tr><th>层级</th><th>物料编码</th><th>物料名称</th><th>类型</th><th>用量</th><th class="num">本单需求数量</th><th>操作</th></tr></thead>
+        <tbody id="bomBody"></tbody>
+      </table>
+    </div>
+    <div class="foot" style="padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid #edf1f7">
+      <button class="btn sm primary" type="button" id="btnAddItem">+ 新增子项</button>
+      <span class="dim">删除一层「半成品」时，它下面的原料会一起删掉。</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- 关联查询下拉：下查/全流程跟踪 → 上面新开页签「销售订单 - 下查」 -->
+<div id="relPop" class="k3-pop" style="display:none">
+  <button class="pi" type="button" data-rel="上查">上查</button>
+  <button class="pi" type="button" data-rel="下查">下查</button>
+  <div class="sep"></div>
+  <button class="pi off" type="button" data-rel="off">查看流程图</button>
+  <button class="pi off" type="button" data-rel="off">业务流程图</button>
+  <button class="pi" type="button" data-rel="全流程跟踪">全流程跟踪</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var esc = LJU.esc, fmt = LJU.fmt;
+  var PRESETS = [
+    { key: 'PK005', lvl: 1, code: 'PK005', name: '外箱', unit: '个', per: 0.05, type: '采购', text: '外箱 PK005：每瓶用 0.05 个（第 1 层，挂在产成品下）' },
+    { key: 'PK006', lvl: 1, code: 'PK006', name: '说明书', unit: '张', per: 1, type: '采购', text: '说明书 PK006：每瓶 1 张（第 1 层，挂在产成品下）' },
+    { key: 'RM005', lvl: 2, code: 'RM005', name: '柠檬酸', unit: 'kg', per: 0.01, type: '采购', parent: 'B1', text: '柠檬酸 RM005：每 1kg 半成品用 0.01kg（第 2 层，挂在「软糖西瓜味（半成品）」下）' }
+  ];
+  var cur = LJ.clone(LJ.state().order);   // 页面上正在编辑的订单（未保存）
+  var failFlag = false;
+  var nSeq = 0;
+  function saved() { return LJ.state().order; }
+  function isDirty() { return JSON.stringify(cur) !== JSON.stringify(saved()); }
+  function bomById(id) { var r = null; cur.bom.forEach(function (b) { if (b.id === id) r = b; }); return r; }
+  function hasCode(code) { return cur.bom.some(function (b) { return b.code === code; }); }
+  function newId() {
+    var ids = {}; cur.bom.forEach(function (b) { ids[b.id] = 1; });
+    do { nSeq++; } while (ids['N' + nSeq]);
+    return 'N' + nSeq;
+  }
+  function perText(b) {
+    if (b.lvl === 2) { var p = bomById(b.parent); return '每 1' + (p ? p.unit : 'kg') + ' 半成品用 ' + b.per + b.unit; }
+    return '每 1' + cur.unit + ' 用 ' + b.per + b.unit;
+  }
+  function statusTag(s) {
+    s = String(s || '');
+    if (s.indexOf('已关闭') >= 0 || s.indexOf('已作废') >= 0) return 'gray';
+    if (s.indexOf('重新提交') >= 0 || s.indexOf('部分') >= 0 || s.indexOf('领料中') >= 0) return 'warn';
+    if (s.indexOf('已审核') === 0 || s.indexOf('已领齐') === 0) return 'ok';
+    return 'blue';
+  }
+
+  /* ---------- 渲染 ---------- */
+  function renderInfo() {
+    var o = saved();
+    /* 现网样子：标签右对齐（必填带红星、基础资料蓝字），值是灰底小框 */
+    var f = function (l, v, c, w) {
+      return '<div class="r' + (w ? ' wide' : '') + '"><span class="k3-lbl ' + (c || '') + '">' + l + '</span><span class="k3-inp">' + v + '</span></div>';
+    };
+    document.getElementById('info').innerHTML =
+      f('单据类型', esc(o.type), 'req') + f('单据编号', esc(o.billNo)) + f('客户', esc(o.customer), 'base req') + f('销售员', esc(o.salesman), 'base') +
+      f('日期', esc(o.date), 'req') + f('单据状态', esc(o.status)) +
+      f('备注', esc(o.remark), '', true);
+  }
+  function renderDetail() {
+    var inp = document.getElementById('qtyInput');
+    if (inp) { if (document.activeElement !== inp) inp.value = cur.qty; return; }
+    document.getElementById('detail').innerHTML =
+      '<tr><td>1</td><td>' + esc(cur.matCode) + '</td><td>' + esc(cur.matName) + '</td><td>' + esc(cur.unit) + '</td>' +
+      '<td><span class="newfn qtybox"><input type="number" id="qtyInput" min="1" step="any" value="' + esc(cur.qty) + '"> ' + esc(cur.unit) + '</span>' +
+      ' <span class="dim" id="qtyOld"></span></td></tr>';
+    var el = document.getElementById('qtyInput');
+    el.addEventListener('input', function () {
+      var v = Number(el.value);
+      if (el.value !== '' && isFinite(v) && v > 0) { cur.qty = v; renderBom(); renderDirty(); }
+    });
+    el.addEventListener('change', function () {
+      var v = Number(el.value);
+      if (el.value === '' || !isFinite(v) || v <= 0) { LJU.toast('订单数量要大于 0，已恢复成原来的数', 'warn'); el.value = cur.qty; return; }
+      cur.qty = v; renderBom(); renderDirty();
+    });
+  }
+  function renderBom() {
+    var nm = LJ.needMap(cur), om = LJ.needMap(saved());
+    function needCell(code, unit) {
+      var n = nm[code] || 0, o = om[code] || 0, chg = Math.abs(n - o) > 1e-9;
+      var cls = !chg ? '' : (n > o ? 'up' : 'down');
+      return '<span class="' + cls + '"><b>' + fmt(n) + '</b> ' + esc(unit) + '</span>' + (chg ? ' <span class="dim">（原 ' + fmt(o) + '）</span>' : '');
+    }
+    var h = '<tr class="lvl0"><td>0 产成品</td><td>' + esc(cur.matCode) + '</td><td>' + esc(cur.matName) + '</td><td>自制</td><td>—</td><td class="num">' + needCell(cur.matCode, cur.unit) + '</td><td><span class="dim">—</span></td></tr>';
+    function row(b) {
+      return '<tr class="lvl' + b.lvl + '"><td>第 ' + b.lvl + ' 层</td><td>' + (b.lvl === 2 ? '└ ' : '') + esc(b.code) + '</td><td>' + esc(b.name) + '</td><td>' + esc(b.type) + '</td>' +
+        '<td>' + esc(perText(b)) + '</td><td class="num">' + needCell(b.code, b.unit) + '</td>' +
+        '<td><button class="btn sm danger" type="button" data-del="' + esc(b.id) + '">删除</button></td></tr>';
+    }
+    cur.bom.filter(function (b) { return b.lvl === 1; }).forEach(function (b) {
+      h += row(b);
+      cur.bom.forEach(function (c) { if (c.lvl === 2 && c.parent === b.id) h += row(c); });
+    });
+    document.getElementById('bomBody').innerHTML = h;
+  }
+  function renderDirty() {
+    var d = isDirty(), el = document.getElementById('dirty');
+    el.innerHTML = d ? '<span class="tag warn">有未保存的修改</span>' : '<span class="tag gray">没有修改</span>';
+    var old = document.getElementById('qtyOld');
+    if (old) old.textContent = cur.qty !== saved().qty ? '（已保存的是 ' + saved().qty + '）' : '';
+  }
+  function takeSnap() {
+    var m = {};
+    LJ.state().docs.forEach(function (d) { m[d.id] = d.qty + '|' + d.status; });
+    LJ.state().orderBarcodes.forEach(function (b) { m['BC' + b.no] = b.status; });
+    return m;
+  }
+  function openXiachaTab(withFlash) {
+    if (withFlash) {
+      try { sessionStorage.setItem('ljDocsSnap', JSON.stringify(takeSnap())); } catch (e) {}
+    } else {
+      try { sessionStorage.removeItem('ljDocsSnap'); } catch (e) {}
+    }
+    LJU.nav('10_下游单据下查.html', '销售订单 - 下查');
+  }
+  function renderAll() { renderInfo(); renderDetail(); renderBom(); renderDirty(); }
+
+  function setMsg(type, html) {
+    document.getElementById('msgbar').innerHTML = html ? '<div class="msgbar ' + type + '">' + html + '</div>' : '';
+  }
+  function goLog() { LJU.nav('02_变更记录与待办.html', '变更记录与待办'); }
+
+  /* ---------- 演示场景 ---------- */
+  function restore() { cur = LJ.clone(saved()); failFlag = false; document.getElementById('failChk').checked = false; setMsg('', ''); }
+  function delByCode(code) {
+    var b = cur.bom.filter(function (x) { return x.code === code; })[0];
+    if (!b) return false;
+    delItem(b.id, true);
+    return true;
+  }
+  function addPreset(key) {
+    var p = PRESETS.filter(function (x) { return x.key === key; })[0];
+    if (!p) return false;
+    if (hasCode(p.code)) { LJU.toast('「' + p.name + '」已经在 BOM 里了', 'warn'); return false; }
+    if (p.lvl === 2 && !bomById(p.parent)) { LJU.toast('「' + p.name + '」要挂在半成品下面，但半成品已经被删掉了，请先「还原」', 'warn'); return false; }
+    var b = { id: newId(), lvl: p.lvl, code: p.code, name: p.name, unit: p.unit, per: p.per, type: p.type };
+    if (p.lvl === 2) b.parent = p.parent;
+    cur.bom.push(b);
+    return true;
+  }
+  function scenario(n) {
+    restore();
+    if (n === 0) { renderAll(); LJU.toast('已还原成已保存的订单', 'ok'); return; }
+    var ok = true;
+    if (n === 1) cur.qty = 260;
+    else if (n === 2) cur.qty = 120;
+    else if (n === 3) { ok = delByCode('PK002'); if (!ok) LJU.toast('已保存的订单里已经没有「瓶盖」了，没法再演示删除', 'warn'); }
+    else if (n === 4) { ok = delByCode('RM001'); if (!ok) LJU.toast('已保存的订单里已经没有「白砂糖」了，没法再演示删除', 'warn'); }
+    else if (n === 5) ok = addPreset('PK005');
+    else if (n === 6) { cur.qty = saved().qty === 260 ? 300 : 260; failFlag = true; document.getElementById('failChk').checked = true; }
+    renderAll();
+    if (n === 3 || n === 4 || n === 5) showSec('secBom');
+    else if (n === 1 || n === 2 || n === 6) showSec('secDetail');
+    else showSec('secBase');
+    if (ok) {
+      var tips = {
+        1: '已预填：数量 200→260。点「保存」看联动预览。',
+        2: '已预填：数量 200→120。点「保存」看哪些单据会超出，转待人工。',
+        3: '已预填：删除子项「瓶盖」（还没领料）。当前在「订单BOM」页签，点「保存」看结果。',
+        4: '已预填：删除子项「白砂糖」（已经领料了）。当前在「订单BOM」页签，点「保存」看结果。',
+        5: '已预填：新增子项「外箱」。当前在「订单BOM」页签，点「保存」看结果。',
+        6: '已预填：数量 200→260，并勾上「模拟下游被锁」。点「保存」看整笔回滚。'
+      };
+      LJU.toast(tips[n], 'ok');
+    }
+  }
+  function delItem(id, silent) {
+    var b = bomById(id); if (!b) return;
+    var ids = {}; ids[id] = 1;
+    if (b.lvl === 1) cur.bom.forEach(function (x) { if (x.parent === id) ids[x.id] = 1; });
+    var n = Object.keys(ids).length;
+    cur.bom = cur.bom.filter(function (x) { return !ids[x.id]; });
+    renderBom(); renderDirty();
+    if (!silent) LJU.toast('已删除「' + b.name + '」' + (n > 1 ? '及其下面 ' + (n - 1) + ' 个原料' : '') + '（还没保存）', 'ok');
+  }
+
+  /* ---------- 联动预览 ---------- */
+  function actTable(sim) {
+    var h = '<table><thead><tr><th>类型</th><th>单据号</th><th>物料</th><th class="num">原数量</th><th class="num">新数量</th><th class="num">已执行</th><th>规则</th><th>处理结果</th></tr></thead><tbody>';
+    sim.actions.forEach(function (a) {
+      var before = a.addLine || a.mrpOnly ? '—' : fmt(a.before);
+      var after = a.mrpOnly ? '+' + fmt(a.after) : fmt(a.after);
+      h += '<tr class="row-' + esc(a.kind) + '"><td>' + esc(a.type) + '</td><td>' + esc(a.no) + '</td><td>' + esc(a.code + ' ' + a.name) + '</td>' +
+        '<td class="num">' + before + '</td><td class="num">' + after + ' ' + esc(a.unit) + '</td><td class="num">' + (a.addLine || a.mrpOnly ? '—' : fmt(a.done)) + '</td>' +
+        '<td>' + esc(a.rule) + '</td><td class="wrap">' + esc(a.result) + '</td></tr>';
+    });
+    sim.bars.forEach(function (b) {
+      h += '<tr class="row-' + esc(b.kind) + '"><td>条码</td><td>' + esc(b.no) + '</td><td>' + esc(b.name) + '</td><td class="num">' + fmt(b.qty) + '</td><td class="num">—</td><td class="num">—</td><td>' + esc(b.rule) + '</td><td class="wrap">' + esc(b.result) + '</td></tr>';
+    });
+    if (!sim.actions.length && !sim.bars.length) h += '<tr><td colspan="8" class="empty">下游单据不受影响</td></tr>';
+    return h + '</tbody></table>';
+  }
+  function previewHtml(sim) {
+    var h = '<div class="pv-lock"><label style="cursor:pointer"><input type="checkbox" id="pvFail"' + (failFlag ? ' checked' : '') + '> 模拟下游单据被其他人锁定（演示 A10：失败要整笔回滚）</label></div>';
+    if (failFlag) {
+      h += sim.fail ? '<div class="pv-fail">按演示设定，联动时会在这里失败：<b>' + esc(sim.fail.msg) + '</b>。点「确认保存并联动」会整笔回滚。</div>'
+                    : '<div class="pv-lock">这次没有需要真正修改的单据，所以没有可锁定的对象，不会失败。</div>';
+    }
+    h += '<h4>① 本次变更</h4><table><thead><tr><th>改什么</th><th>改前</th><th>改后</th></tr></thead><tbody>';
+    sim.diff.forEach(function (d) { h += '<tr><td>' + esc(d.what) + '</td><td>' + esc(d.before) + '</td><td>' + esc(d.after) + '</td></tr>'; });
+    h += '</tbody></table>';
+    h += '<h4>② 下游单据怎么处理 <span class="dim">（绿＝自动改；蓝＝不动/交 MRP；橙＝要人工看）</span></h4><div class="table-wrap">' + actTable(sim) + '</div>';
+    h += '<h4>③ 将转入「待人工处理清单」</h4>';
+    if (!sim.todos.length) h += '<div class="okm">无，全部自动处理。</div>';
+    else {
+      h += '<ul class="pv-todo">';
+      sim.todos.forEach(function (t) { h += '<li><b>' + esc(t.type + ' ' + t.docNo) + '</b>：' + esc(t.desc) + ' <span class="dim">→ ' + esc(t.suggest) + '</span></li>'; });
+      h += '</ul>';
+    }
+    if (sim.mrpAdd.length) h += '<div class="dim" style="margin-top:6px">另有 ' + sim.mrpAdd.length + ' 项增量交 MRP 补投，会在待办里留一条提示（不用手工建单）。</div>';
+    return h;
+  }
+  function doSave() {
+    if (!isDirty()) { LJU.toast('数据没变化，仅保存', 'ok'); return; }
+    if (!(cur.qty > 0)) { LJU.toast('订单数量要大于 0 才能保存', 'warn'); return; }
+    var sim = LJ.simulate(cur, { fail: failFlag });
+    var body = LJU.openDlg({
+      title: '变更比对与联动预览', wide: true, okText: '确认保存并联动', cancelText: '取消',
+      body: previewHtml(sim),
+      onClose: function () { var b = document.getElementById('__dlgB'); if (b) b.onchange = null; },
+      onOk: function () {
+        var b = document.getElementById('__dlgB'); if (b) b.onchange = null;
+        sim = LJ.simulate(cur, { fail: failFlag });      // 以弹窗里最后的勾选状态为准
+        var beforeSnap = takeSnap();                     // 联动前快照，给下查页闪行用
+        var res = LJ.applyChange(cur, sim);
+        if (!res.ok) {
+          LJU.openDlg({
+            title: '联动失败，已整笔回滚', okText: '知道了', cancelText: null,
+            body: '<div class="pv-fail" style="font-size:13px"><b>联动失败，整笔回滚：' + esc(sim.fail.msg) + '。</b><br>销售订单没有保存，下游单据一张都没改。</div>' +
+              '<p style="margin-top:10px">怎么办：等对方解锁后再点一次「保存」；或去看看是谁占着这张单。</p>' +
+              '<p class="dim">这次失败已记入变更记录。<a href="#" style="color:var(--k3-active)" onclick="LJU.closeDlg();LJU.nav(\'02_变更记录与待办.html\',\'变更记录与待办\');return false;">查看变更记录</a></p>'
+          });
+          setMsg('err', '刚才那次保存失败，已整笔回滚（订单和下游单据都没动）。<a id="lnkLog">查看变更记录</a>');
+          bindLog();
+          renderAll();
+          return false;                                  // 新弹窗已经打开，不要把它关掉
+        }
+        try { sessionStorage.setItem('ljDocsSnap', JSON.stringify(beforeSnap)); } catch (e) {}
+        cur = LJ.clone(saved()); failFlag = false; document.getElementById('failChk').checked = false;
+        LJU.toast('已保存并联动，正在打开「销售订单 - 下查」', 'ok');
+        setMsg('ok', '已保存并联动。下游变化在上方新页签「销售订单 - 下查」里看。<a id="lnkLog">查看变更记录</a>　<a id="lnkXz">打开下查</a>');
+        bindLog();
+        var lx = document.getElementById('lnkXz');
+        if (lx) lx.onclick = function () { openXiachaTab(false); };
+        renderAll();
+        setTimeout(function () { LJU.nav('10_下游单据下查.html', '销售订单 - 下查'); }, 200);
+      }
+    });
+    body.onchange = function (e) {
+      if (e.target && e.target.id === 'pvFail') {
+        failFlag = e.target.checked;
+        document.getElementById('failChk').checked = failFlag;
+        sim = LJ.simulate(cur, { fail: failFlag });
+        body.innerHTML = previewHtml(sim);
+      }
+    };
+  }
+  function bindLog() { var a = document.getElementById('lnkLog'); if (a) a.onclick = goLog; }
+
+  /* ---------- 新增子项 / 一键创建 ---------- */
+  function doAddItem() {
+    var opts = PRESETS.map(function (p) { return '<option value="' + p.key + '">' + esc(p.text) + '</option>'; }).join('');
+    LJU.openDlg({
+      title: '新增子项', okText: '加入 BOM', cancelText: '取消',
+      body: '<p>选一个要加进本订单 BOM 的子项（还没保存，加完可以点「保存」看联动）：</p><p style="margin-top:8px"><select id="presetSel" style="width:100%">' + opts + '</select></p>',
+      onOk: function () {
+        var key = document.getElementById('presetSel').value;
+        var p = PRESETS.filter(function (x) { return x.key === key; })[0];
+        if (!addPreset(key)) return false;
+        renderBom(); renderDirty();
+        LJU.toast('已加入「' + p.name + '」（还没保存）', 'ok');
+      }
+    });
+  }
+  function doCreate() {
+    LJU.openDlg({
+      title: '物料编码 / BOM 一键创建（A11）', okText: '确认创建', cancelText: '取消',
+      body: '<div class="field"><label>新物料名称</label><input type="text" id="nmName" placeholder="例如：凯旋软糖荔枝味 50粒/瓶" style="width:100%"></div>' +
+        '<div class="field" style="margin-top:10px"><label>照哪个现有 BOM 复制</label><select id="nmTpl" style="width:100%"><option>' + esc(cur.matCode + ' ' + cur.matName) + '（当前产成品）</option></select></div>' +
+        '<p class="dim" style="margin-top:8px">编码按现有编码规则自动生成，BOM 照模板整套复制，不用手工一条条建。</p>',
+      onOk: function () {
+        var n = document.getElementById('nmName').value.trim();
+        if (!n) { LJU.toast('请先填新物料名称', 'warn'); return false; }
+        LJU.toast('已按现有编码规则创建物料 ' + n + ' 并复制 BOM（演示）', 'ok');
+      }
+    });
+  }
+
+  /* ---------- 事件 ---------- */
+  document.getElementById('head').innerHTML = LJU.pageHead('销售订单', '新增功能',
+    '本页对应评估方案<b>第 1 项（订单一改，下游跟着改）</b>，默认规则 A1～A11。' +
+    '在订单上改数量、加减 BOM 子项，点「保存」会先给你看一张"会动哪些单据"的预览，确认后计划、采购、工单、用料清单、条码一起跟着变；中途出错就整笔回滚。');
+  document.getElementById('btnSave').onclick = doSave;
+  document.getElementById('btnAddItem').onclick = doAddItem;
+  document.getElementById('btnCreate').onclick = doCreate;
+  document.getElementById('btnList').onclick = function () { LJU.nav('09_销售订单列表.html', '销售订单列表'); };
+  ['k3bar', 'secDetail'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function (e) {
+      var t = e.target;
+      if (t && t.getAttribute && t.getAttribute('data-k3')) LJU.toast('金蝶原有功能，演示不操作');
+    });
+  });
+  /* 页签 = 切换内容（不往下堆）：基本信息 / 财务信息 / 明细信息 / 订单BOM */
+  var SECS = ['secBase', 'secFin', 'secDetail', 'secBom'];
+  function showSec(id) {
+    SECS.forEach(function (s) {
+      var el = document.getElementById(s);
+      if (el) el.style.display = s === id ? '' : 'none';
+    });
+    document.querySelectorAll('#k3tabs .ft').forEach(function (f) {
+      f.classList.toggle('on', f.getAttribute('data-sec') === id);
+    });
+  }
+  document.getElementById('k3tabs').addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('.ft') : null;
+    if (t && t.getAttribute('data-sec')) showSec(t.getAttribute('data-sec'));
+  });
+  document.getElementById('btnToBom').onclick = function () {
+    showSec('secBom');
+    LJU.toast('已打开「订单BOM」页签：两层 BOM 可改数量、加减子项', 'ok');
+  };
+  document.getElementById('chips').addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.getAttribute && t.getAttribute('data-sc') !== null) scenario(Number(t.getAttribute('data-sc')));
+  });
+  document.getElementById('failChk').onchange = function () { failFlag = this.checked; };
+  document.getElementById('bomBody').addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.getAttribute && t.getAttribute('data-del')) delItem(t.getAttribute('data-del'));
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    LJ.reload();
+    if (!isDirty()) cur = LJ.clone(saved());
+    renderInfo(); renderDetail(); renderDirty(); renderBom();
+  });
+
+  /* ---------- 关联查询 → 下查：上面新开页签「销售订单 - 下查」 ---------- */
+  var relPop = document.getElementById('relPop');
+  function hideRel() { relPop.style.display = 'none'; }
+  function showRel() {
+    var btn = document.getElementById('btnRel');
+    var r = btn.getBoundingClientRect();
+    relPop.style.left = r.left + 'px';
+    relPop.style.top = (r.bottom + 2) + 'px';
+    relPop.style.display = 'block';
+  }
+  document.getElementById('btnRel').onclick = function (e) {
+    e.stopPropagation();
+    if (relPop.style.display === 'block') hideRel(); else showRel();
+  };
+  document.getElementById('btnXiacha').onclick = function () { openXiachaTab(false); };
+  document.addEventListener('click', hideRel);
+  relPop.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var t = e.target.closest ? e.target.closest('[data-rel]') : null;
+    if (!t) return;
+    var k = t.getAttribute('data-rel');
+    hideRel();
+    if (k === '下查' || k === '全流程跟踪') openXiachaTab(false);
+    else if (k === '上查') LJU.toast('这张销售订单没有上游来源单（演示）');
+    else LJU.toast('金蝶原有功能，演示不操作');
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

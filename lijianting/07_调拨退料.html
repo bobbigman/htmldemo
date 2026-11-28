@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>调拨退料</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  .layout{display:grid;grid-template-columns:372px 1fr;gap:16px;align-items:start}
+  @media (max-width:1100px){.layout{grid-template-columns:1fr}}
+  .rules{font-size:12px;color:#5c7090;line-height:1.9;background:#fff;border:1px solid var(--k3-line);border-radius:6px;padding:10px 14px;margin-bottom:14px}
+  .rules b{color:var(--k3-text)}
+  .scene-desc{font-size:12px;color:#5c7090;background:#fff;border:1px dashed #c3d2e2;border-radius:4px;padding:6px 8px;margin-bottom:8px;line-height:1.7}
+  .diff-box{background:#fff;border:1px solid var(--k3-line);border-radius:4px;padding:6px 8px;margin-bottom:8px;font-size:12px;line-height:1.8;color:#33485f}
+  .hint{font-size:11px;color:#8a9ab0;margin-top:2px}
+  .foot{margin-top:6px;font-size:12px;color:#5c7090}
+  .foot a{color:var(--k3-active);cursor:pointer;text-decoration:underline}
+  .panel-b.tw{padding:0}
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+
+<script>
+(function () {
+  'use strict';
+  var st;
+  var WHS = ['车间退料仓', '原料仓', '包材仓', '半成品仓', '成品仓', '车间仓'];
+  var REASONS2 = ['数量不符', '盘点差异', '其他'];
+  var tab = 1;               // 当前 PDA 场景
+  var snap = {inv: {}, bc: {}};
+
+  function $(id) { return document.getElementById(id); }
+  function E(s) { return LJU.esc(s); }
+  function N(n) { return LJU.fmt(n); }
+
+  function load() { st = LJ.reload(); if (!st.barcodes) st.barcodes = []; if (!st.moves) st.moves = []; }
+
+  function takeSnap() {
+    var s = {inv: {}, bc: {}};
+    st.inv.forEach(function (r) { s.inv[r.code + '|' + r.wh] = r.qty; });
+    st.barcodes.forEach(function (b) { s.bc[b.no] = b.avail; });
+    return s;
+  }
+
+  function nextNo(prefix) {
+    var n = 0;
+    st.moves.forEach(function (m) { if (m.no.indexOf(prefix) === 0) n++; });
+    n++;
+    return prefix + LJ.ymd() + ('00' + n).slice(-3);
+  }
+  function matOpts(sel) {
+    return st.mats.map(function (m) {
+      return '<option value="' + E(m.code) + '"' + (m.code === sel ? ' selected' : '') + '>' + E(m.code + ' ' + m.name) + '</option>';
+    }).join('');
+  }
+  function matName(code) { var m = LJ.mat(code); return m ? m.name : code; }
+  function bcByNo(no) { return st.barcodes.filter(function (b) { return b.no === no; })[0] || null; }
+  function pushMove(o) {
+    var m = {
+      id: LJ.uid('MV'), no: o.no, type: o.type, scene: o.scene, reason: o.reason,
+      code: o.code, name: matName(o.code), qty: o.qty, fromWh: o.fromWh, toWh: o.toWh,
+      barcode: o.barcode, tag: o.tag || '', time: LJ.now(), status: '已审核（演示已自动走完审核）'
+    };
+    st.moves.unshift(m);
+    return m;
+  }
+  function numVal(id) {
+    var el = $(id); if (!el) return NaN;
+    var s = String(el.value).trim();
+    if (s === '') return NaN;
+    return Number(s);
+  }
+
+  /* ============ 页面骨架 ============ */
+  function build() {
+    $('app').innerHTML =
+      LJU.pageHead('调拨退料与条码补建', '新增功能',
+        '对应《开发评估方案》<b>第 4 项</b>（规则 D1～D7）：条码丢了、数量对不上、车间多领要退，都在 PDA 上点几下，系统自动生成金蝶标准单据，库存和条码一起跟着变。') +
+      '<div class="rules">' +
+      '<div><b>D2</b>　库存增减一律走标准单据（其他入库单 / 其他出库单 / 直接调拨单），不直接改数字。</div>' +
+      '<div><b>D3</b>　财务科目沿用现有"其他入库 / 其他出库"凭证模板，不新设科目。</div>' +
+      '<div><b>D6</b>　增额单据标注"调整增加"，MRP 以调整后的即时库存为准。　<b>D4</b>　演示里单据已自动走完审核。</div>' +
+      '</div>' +
+      '<div class="layout">' +
+        '<div><div class="phone">' +
+          '<div class="phone-hd"><span>PDA 调拨退料</span><small id="pdaTime"></small></div>' +
+          '<div class="phone-tabs" id="pTabs"></div>' +
+          '<div class="phone-bd" id="pBody"></div>' +
+        '</div></div>' +
+        '<div id="effects"></div>' +
+      '</div>' +
+      '<div class="foot">联动提示：<a id="goDull">去看呆滞表，数字已跟着变 →</a>　<span class="dim">（条码、库存、单据变化都存在本机演示数据里，右上角"恢复演示数据"可重来）</span></div>';
+    $('goDull').onclick = function () { LJU.nav('05_库存与呆滞.html', '库存与呆滞'); };
+    renderPhone();
+    renderEffects();
+  }
+
+  /* ============ PDA ============ */
+  function renderTabs() {
+    var names = ['① 条码遗失', '② 数量不符', '③ 车间退料'];
+    $('pTabs').innerHTML = names.map(function (n, i) {
+      return '<span class="' + (tab === i + 1 ? 'on' : '') + '" data-t="' + (i + 1) + '">' + n + '</span>';
+    }).join('');
+    Array.prototype.forEach.call($('pTabs').children, function (el) {
+      el.onclick = function () { tab = Number(el.getAttribute('data-t')); renderPhone(); };
+    });
+  }
+
+  function renderPhone() {
+    st = LJ.state();
+    renderTabs();
+    $('pdaTime').textContent = LJ.now().slice(11, 16);
+    var h = '';
+    if (tab === 1) {
+      h = '<div class="scene-desc"><b>场景一：条码遗失，补建条码入库</b><br>实物还在、条码找不到了：补建一个新条码，并生成"其他入库单"。</div>' +
+        '<div class="field"><label>物料</label><select id="s1mat">' + matOpts('RM001') + '</select></div>' +
+        '<div class="field"><label>数量</label><input type="number" id="s1qty" placeholder="例如 50" min="0"></div>' +
+        '<div class="field"><label>入库仓</label><select id="s1wh">' + WHS.map(function (w) { return '<option>' + w + '</option>'; }).join('') + '</select>' +
+          '<div class="hint">默认"车间退料仓"，可在参数里改（D1）</div></div>' +
+        '<div class="field"><label>原因</label><div class="v"><span class="tag gray">条码遗失（D5）</span></div></div>' +
+        '<button class="btn primary" type="button" id="s1ok">确认补建并入库</button>';
+    } else if (tab === 2) {
+      var bcs = st.barcodes;
+      if (!bcs.length) {
+        h = '<div class="empty">还没有条码，先去场景一补建一个</div>';
+      } else {
+        h = '<div class="scene-desc"><b>场景二：数量不符，按实物对齐</b><br>条码上写的数量和实际不一样：输入实物数量，系统自动补入库或补出库。</div>' +
+          '<div class="field"><label>选条码</label><select id="s2bc">' +
+          bcs.map(function (b) { return '<option value="' + E(b.no) + '">' + E(b.no + '　' + matName(b.code) + '　' + b.wh + '　可用 ' + N(b.avail)) + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div class="diff-box" id="s2info"></div>' +
+          '<div class="field"><label>实物数量</label><input type="number" id="s2real" placeholder="点数后填在这里" min="0"></div>' +
+          '<div class="field"><label>原因（必选，D5）</label><select id="s2why">' +
+            '<option value="">请选择…</option>' + REASONS2.map(function (r) { return '<option>' + r + '</option>'; }).join('') + '</select></div>' +
+          '<button class="btn primary" type="button" id="s2ok">确认对齐</button>';
+      }
+    } else {
+      var sb = st.barcodes.filter(function (b) { return b.wh === '车间仓'; });
+      if (!sb.length) {
+        h = '<div class="scene-desc"><b>场景三：车间退料</b></div><div class="empty">车间仓里已经没有条码了</div>';
+      } else {
+        h = '<div class="scene-desc"><b>场景三：车间退料</b><br>车间领多了：扫车间条码退回，系统生成"直接调拨单"（车间仓 → 物料原仓），两边条码和库存一起变。</div>' +
+          '<div class="field"><label>车间条码</label><select id="s3bc">' +
+          sb.map(function (b) { return '<option value="' + E(b.no) + '">' + E(b.no + '　' + matName(b.code) + '　可用 ' + N(b.avail)) + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div class="diff-box" id="s3info"></div>' +
+          '<div class="field"><label>退料数量</label><input type="number" id="s3qty" placeholder="不能超过可用数量" min="0"></div>' +
+          '<div class="field"><label>原因</label><div class="v"><span class="tag gray">车间退料</span></div></div>' +
+          '<button class="btn primary" type="button" id="s3ok">确认退料</button>';
+      }
+    }
+    $('pBody').innerHTML = h;
+    bindPhone();
+  }
+
+  function bindPhone() {
+    if (tab === 1 && $('s1ok')) $('s1ok').onclick = doScene1;
+    if (tab === 2 && $('s2ok')) {
+      $('s2ok').onclick = doScene2;
+      $('s2bc').onchange = updInfo2;
+      $('s2real').oninput = updInfo2;
+      updInfo2();
+    }
+    if (tab === 3 && $('s3ok')) {
+      $('s3ok').onclick = doScene3;
+      $('s3bc').onchange = updInfo3;
+      $('s3qty').oninput = updInfo3;
+      updInfo3();
+    }
+  }
+
+  function updInfo2() {
+    var b = bcByNo($('s2bc').value); if (!b) return;
+    var inv = LJ.invQty(b.code, b.wh);
+    var h = '条码可用数量：<b>' + N(b.avail) + '</b>　｜　该物料在「' + E(b.wh) + '」即时库存：<b>' + N(inv) + '</b>';
+    var v = numVal('s2real');
+    if (!isNaN(v)) {
+      var d = LJ.r4(v - b.avail);
+      if (d > 0) h += '<br>差异：<span class="badm">+' + N(d) + '</span>（实物比条码多，补入库）';
+      else if (d < 0) h += '<br>差异：<span class="okm">−' + N(-d) + '</span>（实物比条码少，补出库）';
+      else h += '<br>差异：0（一致，无需调整）';
+    }
+    $('s2info').innerHTML = h;
+  }
+  function updInfo3() {
+    var b = bcByNo($('s3bc').value); if (!b) return;
+    var m = LJ.mat(b.code);
+    var h = '条码可用：<b>' + N(b.avail) + '</b>　｜　将退回：<b>' + E(m ? m.home : '原仓') + '</b>，该仓现有 ' + N(LJ.invQty(b.code, m ? m.home : '')) ;
+    $('s3info').innerHTML = h;
+  }
+
+  /* ---- 场景一 ---- */
+  function doScene1() {
+    st = LJ.state();
+    var code = $('s1mat').value, qty = numVal('s1qty'), wh = $('s1wh').value;
+    if (!code) return LJU.toast('请先选物料', 'warn');
+    if (isNaN(qty) || qty <= 0) return LJU.toast('请填大于 0 的数量', 'warn');
+    snap = takeSnap();
+    var no = 'BC-' + code + '-' + ('000' + Math.floor(Math.random() * 10000)).slice(-4);
+    while (bcByNo(no)) no = 'BC-' + code + '-' + ('000' + Math.floor(Math.random() * 10000)).slice(-4);
+    st.barcodes.push({ no: no, code: code, wh: wh, avail: qty });
+    var mv = pushMove({ no: nextNo('QTRK'), type: '其他入库单', scene: '条码遗失补建', reason: '条码遗失（D5）', code: code, qty: qty, fromWh: '—', toWh: wh, barcode: no, tag: '调整增加' });
+    LJ.invAdd(code, wh, qty);
+    LJ.save();
+    LJU.toast('已补建条码 ' + no + '，并生成 ' + mv.no + '（其他入库单，已审核）', 'ok');
+    renderPhone(); renderEffects();
+  }
+
+  /* ---- 场景二 ---- */
+  function doScene2() {
+    st = LJ.state();
+    var b = bcByNo($('s2bc').value), real = numVal('s2real'), why = $('s2why').value;
+    if (!b) return LJU.toast('请先选条码', 'warn');
+    if (isNaN(real) || real < 0) return LJU.toast('请填实物数量（不能为空或负数）', 'warn');
+    if (!why) return LJU.toast('请选择原因（D5 必选）', 'warn');
+    var d = LJ.r4(real - b.avail);
+    if (d === 0) return LJU.toast('实物和条码一致，无需调整', 'warn');
+    snap = takeSnap();
+    var inc = d > 0;
+    var mv = pushMove({
+      no: nextNo(inc ? 'QTRK' : 'QTCK'), type: inc ? '其他入库单' : '其他出库单', scene: '数量不符对齐', reason: why,
+      code: b.code, qty: Math.abs(d), fromWh: inc ? '—' : b.wh, toWh: inc ? b.wh : '—', barcode: b.no, tag: inc ? '调整增加' : ''
+    });
+    b.avail = real;
+    LJ.invAdd(b.code, b.wh, d);
+    LJ.save();
+    LJU.toast('已按实物对齐：' + mv.no + '（' + mv.type + (inc ? '，调整增加 +' : '，减少 −') + N(Math.abs(d)) + '）', 'ok');
+    renderPhone(); renderEffects();
+  }
+
+  /* ---- 场景三 ---- */
+  function doScene3() {
+    st = LJ.state();
+    var b = bcByNo($('s3bc').value), qty = numVal('s3qty');
+    if (!b) return LJU.toast('请先选车间条码', 'warn');
+    if (isNaN(qty) || qty <= 0) return LJU.toast('请填大于 0 的退料数量', 'warn');
+    if (qty > b.avail) return LJU.toast('退料数量 ' + N(qty) + ' 超过条码可用数量 ' + N(b.avail) + '，请重新填写', 'warn');
+    snap = takeSnap();
+    var m = LJ.mat(b.code), home = m ? m.home : '原料仓';
+    var back = st.barcodes.filter(function (x) { return x.code === b.code && x.wh === home; })[0];
+    if (!back) {
+      var no = 'BC-' + b.code + '-' + ('000' + Math.floor(Math.random() * 10000)).slice(-4);
+      while (bcByNo(no)) no = 'BC-' + b.code + '-' + ('000' + Math.floor(Math.random() * 10000)).slice(-4);
+      back = { no: no, code: b.code, wh: home, avail: 0 };
+      st.barcodes.push(back);
+    }
+    var mv = pushMove({ no: nextNo('DBD'), type: '直接调拨单', scene: '车间退料', reason: '车间退料', code: b.code, qty: qty, fromWh: '车间仓', toWh: home, barcode: b.no + ' → ' + back.no, tag: '退料调拨' });
+    b.avail = LJ.r4(b.avail - qty);
+    back.avail = LJ.r4(back.avail + qty);
+    LJ.invAdd(b.code, '车间仓', -qty);
+    LJ.invAdd(b.code, home, qty);
+    LJ.save();
+    LJU.toast('已退料 ' + N(qty) + '：' + mv.no + '（车间仓 → ' + home + '，已审核）', 'ok');
+    renderPhone(); renderEffects();
+  }
+
+  /* ============ 效果区 ============ */
+  function relCodes() {
+    var s = {};
+    st.barcodes.forEach(function (b) { s[b.code] = 1; });
+    st.moves.forEach(function (m) { s[m.code] = 1; });
+    return s;
+  }
+
+  function renderEffects() {
+    st = LJ.state();
+    var codes = relCodes();
+    var inv = st.inv.filter(function (r) { return codes[r.code]; }).sort(function (a, b) {
+      return a.code < b.code ? -1 : a.code > b.code ? 1 : (a.wh < b.wh ? -1 : 1);
+    });
+    var h = '';
+
+    h += '<div class="panel"><div class="panel-h">① 相关物料即时库存 <span class="dim">（按物料 × 仓库，变化的数字会闪一下）</span></div><div class="panel-b tw"><div class="table-wrap"><table>' +
+      '<tr><th>物料</th><th>名称</th><th>仓库</th><th class="num">库存数量</th><th>单位</th></tr>';
+    if (!inv.length) h += '<tr><td colspan="5" class="empty">暂无</td></tr>';
+    inv.forEach(function (r) {
+      var key = r.code + '|' + r.wh;
+      var chg = (key in snap.inv) ? snap.inv[key] !== r.qty : (Object.keys(snap.inv).length > 0);
+      var m = LJ.mat(r.code);
+      h += '<tr><td>' + E(r.code) + '</td><td>' + E(m ? m.name : '') + '</td><td>' + E(r.wh) + '</td>' +
+        '<td class="num"><span class="' + (chg ? 'hl' : '') + '">' + N(r.qty) + '</span></td><td>' + E(m ? m.unit : '') + '</td></tr>';
+    });
+    h += '</table></div></div></div>';
+
+    h += '<div class="panel"><div class="panel-h">② 条码主档</div><div class="panel-b tw"><div class="table-wrap"><table>' +
+      '<tr><th>条码号</th><th>物料</th><th>仓库</th><th class="num">可用数量</th></tr>';
+    if (!st.barcodes.length) h += '<tr><td colspan="4" class="empty">暂无条码</td></tr>';
+    st.barcodes.forEach(function (b) {
+      var chg = (b.no in snap.bc) ? snap.bc[b.no] !== b.avail : (Object.keys(snap.bc).length > 0);
+      h += '<tr><td>' + E(b.no) + '</td><td>' + E(b.code + ' ' + matName(b.code)) + '</td><td>' + E(b.wh) + '</td>' +
+        '<td class="num"><span class="' + (chg ? 'hl' : '') + '">' + N(b.avail) + '</span></td></tr>';
+    });
+    h += '</table></div></div></div>';
+
+    h += '<div class="panel"><div class="panel-h">③ 单据流水 <span class="dim">（都是金蝶标准单据；演示已自动审核）</span></div><div class="panel-b tw"><div class="table-wrap"><table>' +
+      '<tr><th>时间</th><th>单号</th><th>类型</th><th>场景</th><th>原因</th><th>物料</th><th class="num">数量</th><th>调出 → 调入</th><th>条码</th><th>标签</th></tr>';
+    if (!st.moves.length) h += '<tr><td colspan="10" class="empty">还没有单据，在左边手机上点一个场景试试</td></tr>';
+    st.moves.forEach(function (m, i) {
+      h += '<tr' + (i === 0 && Object.keys(snap.inv).length ? ' class="flash"' : '') + '><td>' + E(m.time) + '</td><td>' + E(m.no) + '</td><td>' + E(m.type) + '</td><td>' + E(m.scene) + '</td><td>' + E(m.reason) + '</td>' +
+        '<td>' + E(m.code + ' ' + m.name) + '</td><td class="num">' + N(m.qty) + '</td><td>' + E(m.fromWh) + ' → ' + E(m.toWh) + '</td><td>' + E(m.barcode) + '</td>' +
+        '<td>' + (m.tag ? '<span class="tag ' + (m.tag === '调整增加' ? 'warn' : 'blue') + '">' + E(m.tag) + '</span>' : '<span class="dim">—</span>') + '</td></tr>';
+    });
+    h += '</table></div></div></div>';
+
+    $('effects').innerHTML = h;
+  }
+
+  load();
+  build();
+})();
+</script>
+</body>
+</html>

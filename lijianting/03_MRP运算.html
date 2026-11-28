@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MRP运算</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  .runwrap{background:#fff;border:1px solid var(--k3-line);margin-bottom:14px}
+  .runwrap .k3-menubar{border-bottom:1px solid var(--k3-line)}
+  .runwrap .mi.newfn{border:1.5px dashed #e8a33d;background:#fffaf0;color:#a35a00;font-size:14px;font-weight:700;padding:0 22px;height:32px}
+  .runwrap .mi.newfn:hover{background:#ffeccc;color:#a35a00}
+  .runwrap .mi[disabled]{opacity:.5;cursor:not-allowed}
+  .runbar{padding:10px 16px}
+  .runbar .tip{color:#5c7090;line-height:1.7}
+  .corner{font-size:11px;color:#8a9ab0;text-align:right;margin:-6px 4px 14px}
+  .judge{white-space:normal;min-width:240px}
+  .judge .tag{margin-right:6px}
+  .sum{display:flex;gap:18px;margin:0 0 10px;font-size:12px;color:#5c7090;flex-wrap:wrap}
+  .sum b{font-size:15px;color:var(--k3-text)}
+  td.chg{background:#e2f5ec!important;color:#0a6b43;font-weight:700}
+  .grp-b{border-left:2px solid #c3d2e2}
+  .bar{height:10px;background:#e8eef6;border-radius:5px;overflow:hidden;margin:6px 0}
+  .bar i{display:block;height:100%;width:0;background:var(--k3-active);transition:width .2s}
+  .stepT{font-weight:700;color:var(--k3-text);margin:10px 0 4px}
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+
+<script>
+(function () {
+  'use strict';
+  var running = false;
+  /* 本次 MRP 汇总需求：按现有库存和预留算过，清理前每样都差一点，清理后刚好够（演示效果） */
+  var DEMAND = { RM001: 2050, RM002: 700, PK002: 16000, RM003: 178 };
+  var CODES = ['RM001', 'RM002', 'PK002', 'RM003'];
+  var SRC = 'MRP运算前清理';
+
+  function st() { return LJ.state(); }
+
+  /* 判断分类：close 可自动关 / manual 转人工 / keep 保留 / done 已关闭 */
+  function cat(m) {
+    var j = LJ.mrpJudge(m);
+    if (j.closed) return { c: 'done', j: j };
+    if (j.ok) return { c: 'close', j: j };
+    if (m.soState !== '订单有效') return { c: 'manual', j: j };
+    return { c: 'keep', j: j };
+  }
+  function judgeHtml(m) {
+    var r = cat(m), j = r.j, t;
+    if (r.c === 'done') t = '<span class="tag ok">已自动关闭</span>';
+    else if (r.c === 'close') t = '<span class="tag ok">可自动关闭</span>';
+    else if (r.c === 'manual') t = '<span class="tag warn">转人工</span>';
+    else t = '<span class="tag gray">保留</span>';
+    return t + '<span class="dim">' + LJU.esc(j.reason) + '</span>';
+  }
+
+  function head() {
+    return LJU.pageHead('MRP 运算', '第2项 · MRP 运算前自动清理',
+      '对应《开发评估方案》第 2 项，默认规则 B1～B6：MRP 运算前，先把「没人要、没开工、没领料没汇报没入库」的工单自动关掉，把它们占着的预留物料放出来；有动静的不自动关，转给人工核实；关错了可以「反关闭」。');
+  }
+
+  function sumReserve(code, onlyOpen) {
+    var q = 0;
+    st().mos.forEach(function (m) {
+      if (m.rCode === code && (!onlyOpen || !m.closed)) q += m.reserve;
+    });
+    return q;
+  }
+
+  function renderMoTable() {
+    var s = st(), rows = '';
+    s.mos.forEach(function (m) {
+      var so = m.soNo ? LJU.esc(m.soNo) + '（<span class="' + (m.soState === '订单有效' ? 'okm' : 'badm') + '">' + LJU.esc(m.soState) + '</span>）'
+                      : '<span class="dim">无来源订单</span>';
+      var act = m.closed ? '<button class="btn sm" data-undo="' + LJU.esc(m.no) + '">反关闭</button>' : '<span class="dim">—</span>';
+      rows += '<tr' + (m.closed ? ' style="opacity:.72"' : '') + '>' +
+        '<td>' + LJU.esc(m.no) + '</td>' +
+        '<td><span class="tag ' + (m.type === '委外' ? 'blue' : 'gray') + '">' + LJU.esc(m.type) + '</span></td>' +
+        '<td>' + LJU.esc(m.code) + ' ' + LJU.esc(m.name) + '</td>' +
+        '<td class="num">' + LJU.fmt(m.qty) + '</td>' +
+        '<td>' + so + '</td>' +
+        '<td>' + (m.closed ? '<span class="tag ok">已关闭</span>' : LJU.esc(m.state)) + '</td>' +
+        '<td class="num">' + LJU.fmt(m.picked) + '</td>' +
+        '<td class="num">' + LJU.fmt(m.reported) + '</td>' +
+        '<td class="num">' + LJU.fmt(m.stocked) + '</td>' +
+        '<td>' + LJU.esc(m.rCode) + ' ' + LJU.esc(m.rName) + '</td>' +
+        '<td class="num">' + (m.closed ? '<s class="dim">' + LJU.fmt(m.reserve) + '</s> → 0' : LJU.fmt(m.reserve)) + '</td>' +
+        '<td class="judge">' + judgeHtml(m) + '</td>' +
+        '<td>' + act + '</td></tr>';
+    });
+    return '<table><thead><tr><th>工单号</th><th>类型</th><th>物料</th><th class="num">数量</th><th>来源订单</th><th>工单状态</th>' +
+      '<th class="num">已领</th><th class="num">已汇报</th><th class="num">已入库</th><th>预留物料</th><th class="num">预留量</th>' +
+      '<th>系统判断（B1）</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function renderEffect() {
+    var s = st(), done = !!s.mrpDone && !!s.mrpBefore, rows = '';
+    CODES.forEach(function (code) {
+      var m = LJ.mat(code), inv = LJ.invQty(code, m ? m.home : undefined), need = DEMAND[code];
+      var rb = done ? (s.mrpBefore[code] || 0) : sumReserve(code, true);
+      var ab = LJ.r4(inv - rb), gb = Math.max(0, LJ.r4(need - ab));
+      var ra, aa, ga, cls1 = '', cls2 = '', cls3 = '';
+      if (done) {
+        ra = sumReserve(code, true); aa = LJ.r4(inv - ra); ga = Math.max(0, LJ.r4(need - aa));
+        if (ra !== rb) cls1 = ' chg'; if (aa !== ab) cls2 = ' chg'; if (ga !== gb) cls3 = ' chg';
+      }
+      rows += '<tr><td>' + LJU.esc(code) + ' ' + LJU.esc(m ? m.name : '') + '</td>' +
+        '<td class="num">' + LJU.fmt(inv) + '</td>' +
+        '<td class="num">' + LJU.fmt(need) + '</td>' +
+        '<td class="num grp-b">' + LJU.fmt(rb) + '</td><td class="num">' + LJU.fmt(ab) + '</td><td class="num">' + LJU.fmt(gb) + '</td>' +
+        (done
+          ? '<td class="num grp-b' + cls1 + '">' + LJU.fmt(ra) + '</td><td class="num' + cls2 + '">' + LJU.fmt(aa) + '</td><td class="num' + cls3 + '">' + LJU.fmt(ga) + '</td>'
+          : '<td class="num grp-b dim" colspan="3" style="text-align:center">运算后显示</td>') +
+        '</tr>';
+    });
+    return '<table><thead>' +
+      '<tr><th rowspan="2">物料</th><th rowspan="2" class="num">即时库存<br><span class="dim">（不含车间仓）</span></th><th rowspan="2" class="num">本次 MRP 汇总需求</th>' +
+      '<th colspan="3" class="grp-b" style="text-align:center">清理前</th><th colspan="3" class="grp-b" style="text-align:center">清理后</th></tr>' +
+      '<tr><th class="num grp-b">预留合计</th><th class="num">可用库存</th><th class="num">缺口</th><th class="num grp-b">预留合计</th><th class="num">可用库存</th><th class="num">缺口</th></tr>' +
+      '</thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function render() {
+    var s = st(), open = s.mos.filter(function (m) { return !m.closed; }).length, closed = s.mos.length - open;
+    var nClose = 0, nManual = 0, nKeep = 0;
+    s.mos.forEach(function (m) { var c = cat(m).c; if (c === 'close') nClose++; else if (c === 'manual') nManual++; else if (c === 'keep') nKeep++; });
+    var todoN = s.todos.filter(function (t) { return t.src === SRC && t.state === '待处理'; }).length;
+    var h = head();
+    h += '<div class="runwrap"><div class="k3-menubar">' +
+      '<span class="mi off dd" data-off="1">过滤</span><span class="mi off" data-off="1">刷新</span><span class="sep"></span>' +
+      '<span class="mi off dd" data-off="1">业务操作</span><span class="mi off dd" data-off="1">业务查询</span><span class="sep"></span>' +
+      '<span class="mi off" data-off="1">列表导出</span><span class="mi off" data-off="1">打印</span><span class="sep"></span>' +
+      '<button class="mi newfn" id="btnRun"' + (running ? ' disabled' : '') + '>MRP 运算</button></div>' +
+      '<div class="runbar"><div class="tip">运算前会先自动清理无需求工单。<br>' + (s.mrpDone ? '<span class="okm">已运算过一次。</span>可「反关闭」后再算，或下面看清理效果。' : '还没运算过，点一下看看会清掉哪几张。') + '</div></div></div>';
+    h += '<div class="panel"><div class="panel-h">工单一览<span class="dim" style="font-weight:400">（金蝶原有的工单数据，右侧两列是本次新增的判断）</span></div>' +
+      '<div class="note"><div class="sum"><span>工单共 <b>' + s.mos.length + '</b> 张</span><span>已关闭 <b>' + closed + '</b></span>' +
+      '<span>现在可自动关闭 <b style="color:#0a6b43">' + nClose + '</b></span><span>需转人工 <b style="color:#a35a00">' + nManual + '</b></span><span>保留 <b>' + nKeep + '</b></span>' +
+      '<span>待人工处理（MRP 清理转来）<b style="color:#b02a1c">' + todoN + '</b> 条 · <a href="#" id="goTodo">去看待办</a></span></div>' +
+      '关闭条件（B1）：<b>同时满足</b>三条才自动关——① 没有有效的销售订单需求 ② 还没开工 ③ 没领料、没汇报、没入库。只要有一条不满足，不自动关；有订单需求的直接保留，没需求但有动静的转人工核实。关错了可点「反关闭」恢复（B3）。</div>' +
+      '<div class="table-wrap">' + renderMoTable() + '</div></div>';
+    h += '<div class="panel newfn" style="margin-top:22px"><div class="panel-h">预留释放效果（B2 的价值）</div>' +
+      '<div class="note">没用的工单关掉后，它们占着的物料预留就放出来，新订单计算「可用库存」时更准。可用库存 = 即时库存 − 预留合计；缺口 = 新订单需求 − 可用库存（不够才有缺口）。绿色格子表示清理后变化了。</div>' +
+      '<div class="table-wrap">' + renderEffect() + '</div></div>';
+    h += '<div class="corner">清理出错只记日志，不挡住 MRP 运算（B2）</div>';
+    document.getElementById('app').innerHTML = h;
+  }
+
+  /* ---------- 动作 ---------- */
+  function addTodo(m, reason) {
+    var s = st();
+    if (s.todos.some(function (t) { return t.src === SRC && t.docNo === m.no; })) return false;
+    s.todos.unshift({ id: LJ.uid('TD'), time: LJ.now(), billNo: m.soNo || '—', src: SRC, docNo: m.no, type: m.type + '工单',
+      desc: m.name + '（' + m.no + '）：' + reason, suggest: '到工单里人工核实后处理', state: '待处理' });
+    return true;
+  }
+
+  function runMrp() {
+    if (running) return;
+    var s = st(), results = [], errMsg = '';
+    running = true;
+    render();
+    if (!s.mrpBefore) {
+      s.mrpBefore = {};
+      CODES.forEach(function (c) { s.mrpBefore[c] = sumReserve(c, true); });
+    }
+    try {
+      s.mos.forEach(function (m) {
+        if (m.closed) return;
+        var r = cat(m);
+        if (r.c === 'close') { m.closed = true; m.mrpDone = true; results.push({ m: m, c: 'close', why: r.j.reason }); }
+        else if (r.c === 'manual') { var added = addTodo(m, r.j.reason); results.push({ m: m, c: 'manual', why: r.j.reason + (added ? '' : '（之前已转过，不重复写）') }); }
+        else results.push({ m: m, c: 'keep', why: r.j.reason });
+      });
+      LJ.save();
+    } catch (e) {
+      errMsg = String(e && e.message || e);
+      if (window.console) console.warn('MRP 清理出错（只记日志，不挡运算）：', e);
+    }
+
+    var body = '<div class="stepT">第 1 步　自动清理无需求工单 <span class="dim" id="s1st">（进行中…）</span></div>' +
+      '<table><thead><tr><th>工单号</th><th>物料</th><th>处理结果</th><th>理由</th></tr></thead><tbody id="s1rows"></tbody></table>' +
+      '<div id="s1sum" class="dim" style="margin-top:6px"></div>' +
+      '<div class="stepT" id="s2t" style="opacity:.4">第 2 步　MRP 运算 <span class="dim" id="s2st">（等第 1 步）</span></div>' +
+      '<div class="bar"><i id="s2bar"></i></div><div id="s2msg" class="dim"></div>';
+    LJU.openDlg({ title: 'MRP 运算', body: body, wide: true, okText: null, cancelText: '关闭', onClose: function () { running = false; render(); } });
+
+    var i = 0;
+    function alive() { return !!document.getElementById('s1rows'); }
+    function tagOf(c) { return c === 'close' ? '<span class="tag ok">已自动关闭</span>' : c === 'manual' ? '<span class="tag warn">转人工（已写入待办）</span>' : '<span class="tag gray">保留</span>'; }
+    function stepRows() {
+      if (!alive()) return;
+      if (i < results.length) {
+        var r = results[i++];
+        var tr = document.createElement('tr');
+        tr.className = r.c === 'close' ? 'row-auto' : r.c === 'manual' ? 'row-todo' : '';
+        tr.innerHTML = '<td>' + LJU.esc(r.m.no) + '</td><td>' + LJU.esc(r.m.name) + '</td><td>' + tagOf(r.c) + '</td><td class="wrap">' + LJU.esc(r.why) + '</td>';
+        document.getElementById('s1rows').appendChild(tr);
+        setTimeout(stepRows, 280);
+      } else {
+        var nc = results.filter(function (x) { return x.c === 'close'; }).length;
+        var nm = results.filter(function (x) { return x.c === 'manual'; }).length;
+        var nk = results.length - nc - nm;
+        document.getElementById('s1st').textContent = '（完成）';
+        document.getElementById('s1sum').innerHTML = results.length
+          ? '共检查 ' + results.length + ' 张未关闭工单：<b class="okm">自动关闭 ' + nc + '</b>，<b style="color:#a35a00">转人工 ' + nm + '</b>，保留 ' + nk + '。' + (nc ? '关掉的工单占着的预留已放出来。' : '')
+          : '没有需要检查的工单（都已关闭）。';
+        if (errMsg) document.getElementById('s1sum').innerHTML += '<br><span class="badm">清理过程有出错（已记日志）：' + LJU.esc(errMsg) + '。按规则不挡运算，继续往下走。</span>';
+        step2();
+      }
+    }
+    function step2() {
+      if (!alive()) return;
+      var t = document.getElementById('s2t'); t.style.opacity = 1;
+      document.getElementById('s2st').textContent = '（运算中…）';
+      var p = 0, bar = document.getElementById('s2bar');
+      var timer = setInterval(function () {
+        if (!alive()) { clearInterval(timer); return; }
+        p += 12; if (p > 100) p = 100;
+        bar.style.width = p + '%';
+        if (p >= 100) {
+          clearInterval(timer);
+          s.mrpDone = true; LJ.save();
+          document.getElementById('s2st').textContent = '（完成）';
+          document.getElementById('s2msg').innerHTML = '<b class="okm">运算完成。</b>关闭窗口后，下面「预留释放效果」会显示清理前后的对比。';
+        }
+      }, 150);
+    }
+    setTimeout(stepRows, 300);
+  }
+
+  function undoClose(no) {
+    var s = st();
+    s.mos.forEach(function (m) { if (m.no === no) { m.closed = false; } });
+    LJ.save();
+    LJU.toast('已反关闭工单 ' + no + '，预留重新占用', 'ok');
+    render();
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#btnRun')) { runMrp(); return; }
+    if (t.closest('[data-off]')) { LJU.toast('金蝶原有功能，演示不操作'); return; }
+    var u = t.closest('[data-undo]');
+    if (u) { undoClose(u.getAttribute('data-undo')); return; }
+    if (t.closest('#goTodo')) { e.preventDefault(); LJU.nav('02_变更记录与待办.html', '变更记录与待办'); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

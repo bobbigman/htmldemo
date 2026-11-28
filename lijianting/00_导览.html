@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>演示导览</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+.hero{background:linear-gradient(135deg,var(--k3-btn),var(--k3-top));color:#fff;border-radius:8px;padding:24px 28px;margin-bottom:16px}
+.hero h1{font-size:20px;margin-bottom:8px;color:#fff}
+.hero p{line-height:1.9;color:#dcebfa;font-size:13px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:1100px){.cards{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--k3-line);border-radius:8px;padding:18px 20px;display:flex;flex-direction:column;gap:8px}
+.card .no{display:inline-block;background:var(--k3-active);color:#fff;border-radius:4px;padding:1px 8px;font-size:12px;margin-right:6px}
+.card h2{font-size:15px;color:var(--k3-text)}
+.card .one{color:#44586e;line-height:1.8}
+.card .before{background:#fdf3f2;border-left:3px solid #d97a6f;padding:6px 10px;color:#7a3a33;line-height:1.7;font-size:12px}
+.card .after{background:#effaf3;border-left:3px solid #4cae7a;padding:6px 10px;color:#1f5d3d;line-height:1.7;font-size:12px}
+.card ol{margin:2px 0 2px 18px;color:#44586e;line-height:1.9}
+.card .go{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;padding-top:6px}
+.tips{margin-top:16px;background:#fff;border:1px solid var(--k3-line);border-radius:8px;padding:14px 18px;color:#5c7090;line-height:1.9}
+.tips b{color:var(--k3-text)}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="hero">
+    <h1>开发做完以后，是这样用的</h1>
+    <p>这是《开发评估方案》第 1 至 4 项做完之后的样子，用模拟数据让您自己点一点。<br>
+       左边菜单里带橙色"新增"的，就是我们这次开发的部分；其他都是金蝶原来就有的。<br>
+       随便点、随便改，点错了也没关系，右上角"恢复演示数据"一键回到最初。</p>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <h2><span class="no">第1项</span>销售订单一改，下游自动跟着改</h2>
+      <div class="one">订单已经审核了，客户又要加量或者换料。以前要自己去改计划订单、请购单、采购订单、工单、用料清单，现在改订单、点保存就行。</div>
+      <div class="before">以前：改订单后，要逐张去改下游单据，漏一张，MRP 就算错。</div>
+      <div class="after">现在：系统自己比对差异、自己联动；已经领了料、收了货的，不乱动，列进"待人工处理清单"。</div>
+      <ol>
+        <li>先在"销售订单列表"里点单据编号，打开订单</li>
+        <li>点上方"场景2：数量 200→120"</li>
+        <li>点"保存"，看下游每一张单据怎么处理</li>
+        <li>确认后去"变更记录与待办"看结果</li>
+      </ol>
+      <div class="go">
+        <button class="btn primary" onclick="LJU.nav('09_销售订单列表.html','销售订单列表')">去试销售订单列表</button>
+        <button class="btn" onclick="LJU.nav('02_变更记录与待办.html','变更记录与待办')">变更记录与待办</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="no">第2项</span>没订单的工单自动清、进度一眼看、呆滞一键导</h2>
+      <div class="one">跑 MRP 之前先把没人要的工单关掉，库存让给有订单的；订单上直接看到生产进度；物控一键导出呆滞物料给业务、采购、PMC。</div>
+      <div class="before">以前：没订单的工单占着库存，MRP 误报缺料；进度要问车间；呆滞靠人翻表。</div>
+      <div class="after">现在：运算前自动清理；订单列表直接显示汇报、入库、收率；呆滞汇总表一键 Excel。</div>
+      <ol>
+        <li>打开"MRP运算"，点"MRP 运算"，看被清理的工单和缺口变化</li>
+        <li>打开"订单进度看板"，点"模拟车间汇报"</li>
+        <li>打开"库存与呆滞"，点"供应呆滞绩效管理"，导出汇总</li>
+      </ol>
+      <div class="go">
+        <button class="btn primary" onclick="LJU.nav('03_MRP运算.html','MRP运算')">MRP运算</button>
+        <button class="btn" onclick="LJU.nav('04_订单进度看板.html','订单进度看板')">订单进度看板</button>
+        <button class="btn" onclick="LJU.nav('05_库存与呆滞.html','库存与呆滞')">库存与呆滞</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="no">第3项</span>盘点不用停产，出入库照常做</h2>
+      <div class="one">建好盘点方案以后，仓库照常出货、收货；PDA 一打开盘点，系统先把这期间的出入库自动算进账面，再扫码。</div>
+      <div class="before">以前：盘点要停仓停产，耗人耗时。</div>
+      <div class="after">现在：盘点和出入库同时进行，随时可以校准库存。</div>
+      <ol>
+        <li>打开"动态盘点"，点"创建盘点方案"</li>
+        <li>在中间造两三张出入库单</li>
+        <li>点手机里的"打开盘点"，看账面自动变了；驳回一张再刷新，看它被撤销</li>
+      </ol>
+      <div class="go"><button class="btn primary" onclick="LJU.nav('06_动态盘点.html','动态盘点')">去试动态盘点</button></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="no">第4项</span>条码丢了、数量不对，车间用 PDA 就能改对</h2>
+      <div class="one">条码遗失、条码数量跟实物对不上、车间退料，都在 PDA 上直接处理；账上每一笔都有标准单据，财务能查。</div>
+      <div class="before">以前：条码烂账没人敢动，库存数字越来越不准，MRP 跟着错。</div>
+      <div class="after">现在：三个场景一步到位，条码主档、即时库存、单据三边对得上。</div>
+      <ol>
+        <li>打开"调拨退料"，选"场景二：数量不符"</li>
+        <li>选一个条码，输入实物数量，点确认</li>
+        <li>看右边：条码、库存、单据同时变化</li>
+      </ol>
+      <div class="go"><button class="btn primary" onclick="LJU.nav('07_调拨退料.html','调拨退料')">去试调拨退料</button></div>
+    </div>
+  </div>
+
+  <div class="tips">
+    <b>说明：</b>① 页面里的客户、产品、人名都是虚构的示例。② 方案里没说清楚的地方，我们写成了"默认规则"（编号 A1、B1…），可在
+    <a href="#" onclick="LJU.nav('08_方案确认单.html','方案确认单');return false">方案确认单</a> 里逐条勾"同意"或"我要改"。
+    ③ 第 5 项（手机制单）、第 6 项（周计划排产）还没定，不在演示里。
+  </div>
+</div>
+</body>
+</html>

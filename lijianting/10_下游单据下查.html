@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>销售订单 - 下查</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  html,body{height:100%;overflow:hidden}
+  .page{padding:0;height:100%;display:flex;flex-direction:column}
+  .xz-top{padding:10px 16px 6px;background:#fff;border-bottom:1px solid var(--k3-line);flex-shrink:0}
+  .xz-top h1{font-size:15px;color:#2b3a52;display:flex;align-items:center;gap:8px}
+  .xz-top .sub{font-size:12px;color:#5c7390;margin-top:4px}
+  .xz-bd{flex:1;display:flex;min-height:0;background:var(--k3-body)}
+  .xz-tree{width:176px;flex-shrink:0;border-right:1px solid var(--k3-line);background:#fafcff;overflow:auto;padding:8px 0}
+  .xz-tree .ti{padding:6px 14px;font-size:13px;color:#333;cursor:pointer}
+  .xz-tree .ti:hover{background:#eef5fd}
+  .xz-tree .ti.on{background:#e3eeff;color:var(--k3-active);font-weight:600}
+  .xz-tree .ti.sub{padding-left:28px}
+  .xz-main{flex:1;min-width:0;display:flex;flex-direction:column;background:#fff}
+  .xz-main .ttl{padding:8px 12px;font-size:13px;font-weight:600;border-bottom:1px solid var(--k3-line);display:flex;align-items:center;gap:10px}
+  .xz-main .table-wrap{flex:1;overflow:auto}
+  .xz-ft{height:32px;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:12px;color:#65676A;border-top:1px solid var(--k3-line);background:#fff;flex-shrink:0}
+  .k3-menubar{min-height:36px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="xz-top">
+    <h1>销售订单 - 下查 <span class="badge new">新增</span></h1>
+    <div class="sub">订单 <b id="billNo"></b>　·　照金蝶「关联查询 → 下查」：左树按单据类型，右表看明细。保存并联动后若有变化，行会闪一下。</div>
+  </div>
+  <div class="xz-bd">
+    <div class="xz-tree" id="xzTree"></div>
+    <div class="xz-main">
+      <div class="ttl">
+        <span id="xzTtl">全部下游单据</span>
+        <span style="flex:1"></span>
+        <button class="btn sm" type="button" id="btnOrder">回到销售订单</button>
+        <button class="btn sm" type="button" id="btnLog">变更记录</button>
+      </div>
+      <div class="k3-menubar" id="k3bar">
+        <span class="mi off" data-k3="1">过滤</span>
+        <span class="mi" id="btnRefresh">刷新</span>
+        <span class="sep"></span>
+        <span class="mi off" data-k3="1">下推</span>
+        <span class="mi dd off" data-k3="1">关联查询</span>
+        <span class="sep"></span>
+        <span class="mi off" data-k3="1">导出</span>
+      </div>
+      <div class="table-wrap">
+        <table class="k3-grid">
+          <thead>
+            <tr>
+              <th>日期</th><th>类型</th><th>单据编号</th><th>客户</th>
+              <th>物料编码</th><th>物料名称</th><th>单位</th>
+              <th class="num">数量</th><th class="num">已执行</th><th>单据状态</th>
+            </tr>
+          </thead>
+          <tbody id="xzBody"></tbody>
+        </table>
+      </div>
+      <div class="xz-ft" id="xzFt"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var esc = LJU.esc, fmt = LJU.fmt;
+  var TYPE_ORDER = ['计划订单', '采购申请单', '采购订单', '生产工单', '委外工单', '用料清单', '条码'];
+  var xzType = '全部';
+  var flashSnap = null;
+  try {
+    var raw = sessionStorage.getItem('ljDocsSnap');
+    if (raw) { flashSnap = JSON.parse(raw); sessionStorage.removeItem('ljDocsSnap'); }
+  } catch (e) {}
+
+  function statusTag(s) {
+    s = String(s || '');
+    if (s.indexOf('已关闭') >= 0 || s.indexOf('已作废') >= 0) return 'gray';
+    if (s.indexOf('重新提交') >= 0 || s.indexOf('部分') >= 0 || s.indexOf('领料中') >= 0) return 'warn';
+    if (s.indexOf('已审核') === 0 || s.indexOf('已领齐') === 0) return 'ok';
+    return 'blue';
+  }
+  function allRows() {
+    var st = LJ.state(), rows = [];
+    st.docs.forEach(function (d) {
+      rows.push({
+        k: d.id, type: d.type, date: st.order.date, no: d.no, cust: st.order.customer,
+        code: d.code, name: d.name, unit: d.unit, qty: d.qty, done: d.done, status: d.status,
+        sig: d.qty + '|' + d.status
+      });
+    });
+    st.orderBarcodes.forEach(function (b) {
+      rows.push({
+        k: 'BC' + b.no, type: '条码', date: st.order.date, no: b.no, cust: st.order.customer,
+        code: b.code || '', name: b.name, unit: '', qty: b.qty, done: b.used ? '已出入库使用' : '未使用', status: b.status,
+        sig: b.status
+      });
+    });
+    rows.sort(function (a, b) { return TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type); });
+    return rows;
+  }
+  function typesOf(rows) {
+    var m = {}, order = [];
+    rows.forEach(function (r) {
+      if (!m[r.type]) { m[r.type] = 0; order.push(r.type); }
+      m[r.type]++;
+    });
+    return { m: m, order: order };
+  }
+  function render() {
+    var all = allRows();
+    var info = typesOf(all);
+    var rows = all.filter(function (r) { return xzType === '全部' || r.type === xzType; });
+    document.getElementById('billNo').textContent = LJ.state().order.billNo;
+    var th = '<div class="ti' + (xzType === '全部' ? ' on' : '') + '" data-type="全部">全部 (' + all.length + ')</div>';
+    info.order.forEach(function (t) {
+      th += '<div class="ti sub' + (xzType === t ? ' on' : '') + '" data-type="' + esc(t) + '">' + esc(t) + ' (' + info.m[t] + ')</div>';
+    });
+    document.getElementById('xzTree').innerHTML = th;
+    document.getElementById('xzTtl').textContent = xzType === '全部' ? '全部下游单据' : xzType + '列表';
+    var h = '';
+    rows.forEach(function (r) {
+      var changed = flashSnap && flashSnap[r.k] !== r.sig;
+      var done = (r.type === '计划订单' || r.type === '采购申请单') ? '—' :
+        (typeof r.done === 'string' ? r.done : fmt(r.done));
+      h += '<tr class="' + (changed ? 'flash' : '') + '"><td>' + esc(r.date) + '</td><td>' + esc(r.type) + '</td>' +
+        '<td class="link">' + esc(r.no) + '</td><td>' + esc(r.cust) + '</td>' +
+        '<td>' + esc(r.code) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.unit) + '</td>' +
+        '<td class="num">' + fmt(r.qty) + '</td><td class="num">' + esc(done) + '</td>' +
+        '<td><span class="tag ' + statusTag(r.status) + '">' + esc(r.status) + '</span></td></tr>';
+    });
+    document.getElementById('xzBody').innerHTML = h || '<tr><td colspan="10" class="empty">没有下游单据</td></tr>';
+    document.getElementById('xzFt').innerHTML =
+      '已选 0 行　第 1 页 / 共 1 页　每页显示 200 行 / 共 ' + rows.length + ' 行';
+  }
+
+  document.getElementById('xzTree').addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-type]') : null;
+    if (!t) return;
+    xzType = t.getAttribute('data-type');
+    render();
+  });
+  document.getElementById('btnRefresh').onclick = function () { LJ.reload(); flashSnap = null; render(); LJU.toast('已刷新', 'ok'); };
+  document.getElementById('btnOrder').onclick = function () { LJU.nav('01_销售订单.html', '销售订单'); };
+  document.getElementById('btnLog').onclick = function () { LJU.nav('02_变更记录与待办.html', '变更记录与待办'); };
+  document.getElementById('k3bar').addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.getAttribute && t.getAttribute('data-k3')) LJU.toast('金蝶原有功能，演示不操作');
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    LJ.reload(); render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

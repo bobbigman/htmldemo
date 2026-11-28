@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案确认单</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  .prog-box{padding:14px 16px}
+  .prog-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+  .prog-num{font-size:20px;font-weight:700;color:var(--k3-text)}
+  .prog-num small{font-size:12px;font-weight:400;color:#8a9ab0;margin-left:4px}
+  .bar{height:10px;background:#e8eef5;border-radius:5px;overflow:hidden;margin-bottom:10px}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#27ae7a,var(--k3-active));transition:width .25s}
+  .sum-line{font-size:12px;color:#5c7090;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+  .grp-row td{background:var(--k3-th) !important;color:var(--k3-text);font-weight:600}
+  .rid{font-weight:700;color:var(--k3-text);white-space:nowrap}
+  td.txt{white-space:normal;min-width:260px;line-height:1.6}
+  .choice label{display:inline-flex;align-items:center;gap:4px;margin-right:14px;cursor:pointer;color:#33485f}
+  .choice input{cursor:pointer}
+  .note-in{width:100%;min-width:240px}
+  tr.st-ok td{background:#f3fbf6}
+  tr.st-chg td{background:#fff6e6}
+  .sign{padding:14px 16px;color:#5c7090;line-height:2;border-top:1px dashed var(--k3-line);background:var(--k3-body)}
+  .foot-tip{padding:12px 16px;font-weight:600;color:#a35a00;background:#fffaf0;border-top:1px solid #f3dcb0}
+</style>
+</head>
+<body>
+<div class="page">
+  <div id="headBox"></div>
+
+  <div class="panel">
+    <div class="prog-box">
+      <div class="prog-top">
+        <div class="prog-num"><span id="pDone">0</span> / <span id="pTotal">0</span><small>条已确认</small></div>
+        <button class="btn primary" id="btnAll" type="button">全部同意</button>
+        <button class="btn danger" id="btnClear" type="button">清空</button>
+        <button class="btn newfn" id="btnExport" type="button">导出确认单</button>
+      </div>
+      <div class="bar"><i id="pBar"></i></div>
+      <div class="sum-line">
+        <span>同意：<b class="okm" id="sAgree">0</b> 条</span>
+        <span>我要改：<b class="badm" id="sChange">0</b> 条</span>
+        <span>还没选：<b id="sNone">0</b> 条</span>
+        <span id="chgTip"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h">客户确认单<span class="dim" style="font-weight:400">请在每条后面选择"同意"或"我要改"；选"我要改"的，请写明改成什么样。</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:80px">编号</th><th>简要内容</th><th style="width:170px">您的选择</th><th style="width:34%">我要改（请写明）</th></tr></thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+    <div class="sign">客户单位（盖章）：＿＿＿＿＿＿＿＿＿＿　　确认人：＿＿＿＿＿＿＿＿　　日期：＿＿＿＿＿＿＿＿</div>
+    <div class="foot-tip">蓝图评审会之前没有书面意见的，视为同意。</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* 规则清单：照搬《开发评估方案》第八节"客户确认单" */
+  var RULES = [
+    { id: 'G1 - G9', grp: '通用约定', txt: '通用约定（整体确认）' },
+
+    { id: 'A1',  grp: '第 1 项　销售订单变更，下游自动跟着改（A1～A11）', txt: 'BOM 做到"半成品 + 产成品"两层' },
+    { id: 'A2',  grp: '', txt: '下游没执行：全自动跟着改' },
+    { id: 'A3',  grp: '', txt: '数量增加：已执行不动；没执行完的单直接调大，已执行完的交 MRP 补投' },
+    { id: 'A4',  grp: '', txt: '数量减少：最多减到已执行数量，余下人工处理' },
+    { id: 'A5',  grp: '', txt: '子项新增：用料清单直接追加' },
+    { id: 'A6',  grp: '', txt: '子项删除：已领料的保留并提醒退料' },
+    { id: 'A7',  grp: '', txt: '采购订单：未收货自动改，已收货只改未收部分' },
+    { id: 'A8',  grp: '', txt: '委外工单规则同生产工单' },
+    { id: 'A9',  grp: '', txt: '条码：已用的不动，未用的作废可重建' },
+    { id: 'A10', grp: '', txt: '联动失败：整笔回滚并提示' },
+    { id: 'A11', grp: '', txt: '一键创建沿用现有编码规则' },
+
+    { id: 'B1',  grp: '第 2 项　预留释放、进度看板、物控绩效（B1～B12）', txt: '无需求工单的认定条件（三条同时满足）' },
+    { id: 'B2',  grp: '', txt: 'MRP 运算前自动清理，失败不挡运算' },
+    { id: 'B3',  grp: '', txt: '关错可用标准"反关闭"恢复' },
+    { id: 'B4',  grp: '', txt: '销售订单关闭不自动关采购订单和申请' },
+    { id: 'B5',  grp: '', txt: '看板回写字段清单（11 个只读字段）' },
+    { id: 'B6',  grp: '', txt: '保存或审核时回写，加手工刷新按钮' },
+    { id: 'B7',  grp: '', txt: '收率、产率计算公式' },
+    { id: 'B8',  grp: '', txt: '呆滞数按物料维度显示' },
+    { id: 'B9',  grp: '', txt: '呆滞计算公式，金额沿用现有分析表口径' },
+    { id: 'B10', grp: '', txt: '即时库存和供应呆滞表各放一个入口' },
+    { id: 'B11', grp: '', txt: '安全库存按物料导入导出，写入标准字段' },
+    { id: 'B12', grp: '', txt: '汇总 Excel 可按业务员、采购员、PMC 筛选导出' },
+
+    { id: 'C1', grp: '第 3 项　实时动态盘点（C1～C7）', txt: '以盘点方案创建时刻为界' },
+    { id: 'C2', grp: '', txt: '已提交未审核的单据也算' },
+    { id: 'C3', grp: '', txt: '纳入的单据清单（最多 12 种）' },
+    { id: 'C4', grp: '', txt: '盘盈盘亏计算方法' },
+    { id: 'C5', grp: '', txt: '实物离开仓位时及时提交单据（客户配合）' },
+    { id: 'C6', grp: '', txt: '不锁仓，以扫描时间点为准' },
+    { id: 'C7', grp: '', txt: '仓位、批号以现有启用为准' },
+
+    { id: 'D1', grp: '第 4 项　调拨退料（D1～D7）', txt: '补建条码默认入车间退料仓（可配置）' },
+    { id: 'D2', grp: '', txt: '库存增减一律走标准其他入库、其他出库单' },
+    { id: 'D3', grp: '', txt: '财务科目沿用现有凭证模板' },
+    { id: 'D4', grp: '', txt: '按现有审核流程，不新增审批' },
+    { id: 'D5', grp: '', txt: 'PDA 上选调整原因（必选）' },
+    { id: 'D6', grp: '', txt: '增额单据标注"调整增加"' },
+    { id: 'D7', grp: '', txt: '已启用金蝶标准条码模块和标准 PDA' },
+
+    { id: 'E1 - E4', grp: '待定项', txt: '第 5 项边界（如启动）' },
+    { id: 'F1', grp: '', txt: '第 6 项需求明确后另估' }
+  ];
+
+  function $(id) { return document.getElementById(id); }
+  function st() { return LJ.state(); }
+  function conf() {
+    var s = st();
+    if (!s.confirm || typeof s.confirm !== 'object') s.confirm = {};
+    return s.confirm;
+  }
+
+  $('headBox').innerHTML = LJU.pageHead('方案确认单', '新增',
+    '这页是《开发评估方案》第八节的"客户确认单"，涵盖第 1～4 项全部默认规则（A1～A11、B1～B12、C1～C7、D1～D7）以及待定项边界。' +
+    '逐条点"同意"或"我要改"，您的选择会自动记住，刷新页面也不会丢。');
+
+  /* 表格 */
+  function renderTable() {
+    var c = conf(), html = '';
+    RULES.forEach(function (r, i) {
+      if (r.grp) html += '<tr class="grp-row"><td colspan="4">' + LJU.esc(r.grp) + '</td></tr>';
+      var v = c[r.id];
+      var cls = v ? (v.agree ? 'st-ok' : 'st-chg') : '';
+      html += '<tr class="' + cls + '" data-id="' + LJU.esc(r.id) + '">' +
+        '<td class="rid">' + LJU.esc(r.id) + '</td>' +
+        '<td class="txt">' + LJU.esc(r.txt) + '</td>' +
+        '<td class="choice">' +
+          '<label><input type="radio" name="r' + i + '" data-id="' + LJU.esc(r.id) + '" value="1"' + (v && v.agree ? ' checked' : '') + '>同意</label>' +
+          '<label><input type="radio" name="r' + i + '" data-id="' + LJU.esc(r.id) + '" value="0"' + (v && !v.agree ? ' checked' : '') + '>我要改</label>' +
+        '</td>' +
+        '<td>' + (v && !v.agree
+          ? '<input type="text" class="note-in" data-note="' + LJU.esc(r.id) + '" placeholder="请写明改成什么样" value="' + LJU.esc(v.note || '') + '">'
+          : '<span class="dim">—</span>') + '</td>' +
+        '</tr>';
+    });
+    $('tb').innerHTML = html;
+  }
+
+  function renderSummary() {
+    var c = conf(), total = RULES.length, a = 0, g = 0;
+    RULES.forEach(function (r) {
+      var v = c[r.id];
+      if (!v) return;
+      if (v.agree) a++; else g++;
+    });
+    var done = a + g;
+    $('pDone').textContent = done;
+    $('pTotal').textContent = total;
+    $('pBar').style.width = (total ? Math.round(done * 100 / total) : 0) + '%';
+    $('sAgree').textContent = a;
+    $('sChange').textContent = g;
+    $('sNone').textContent = total - done;
+    $('chgTip').innerHTML = g
+      ? '<span class="tag warn">有 ' + g + ' 条"我要改"，请把改法写清楚，我们会在蓝图评审会前逐条回复</span>'
+      : (done === total ? '<span class="tag ok">全部已确认，没有修改意见</span>' : '');
+  }
+
+  function refresh() { renderTable(); renderSummary(); }
+
+  /* 选择 */
+  $('tb').addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.tagName !== 'INPUT' || t.type !== 'radio') return;
+    var id = t.getAttribute('data-id'), c = conf();
+    var agree = t.value === '1';
+    var old = c[id];
+    c[id] = { agree: agree, note: agree ? '' : (old && old.note ? old.note : '') };
+    LJ.save();
+    refresh();
+    if (!agree) {
+      var inp = $('tb').querySelector('input[data-note="' + id.replace(/"/g, '\\"') + '"]');
+      if (inp) inp.focus();
+    }
+  });
+  /* 输入"我要改"的意见：边写边存（不重绘，免得丢焦点） */
+  $('tb').addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t.getAttribute || !t.getAttribute('data-note')) return;
+    var id = t.getAttribute('data-note'), c = conf();
+    if (c[id] && !c[id].agree) { c[id].note = t.value; LJ.save(); }
+  });
+
+  $('btnAll').onclick = function () {
+    var c = conf();
+    RULES.forEach(function (r) { c[r.id] = { agree: true, note: '' }; });
+    LJ.save(); refresh();
+    LJU.toast('已全部标为"同意"', 'ok');
+  };
+  $('btnClear').onclick = function () {
+    LJU.openDlg({
+      title: '清空确认单',
+      body: '将清掉所有已选的"同意 / 我要改"和您写的意见，确定吗？',
+      okText: '确定清空',
+      onOk: function () {
+        var s = st(); s.confirm = {};
+        LJ.save(); refresh();
+        LJU.toast('已清空', 'ok');
+      }
+    });
+  };
+  $('btnExport').onclick = function () {
+    var c = conf();
+    var rows = [['编号', '内容', '结论', '客户意见']];
+    RULES.forEach(function (r) {
+      var v = c[r.id];
+      rows.push([r.id, r.txt, v ? (v.agree ? '同意' : '我要改') : '未选', v && !v.agree ? (v.note || '') : '']);
+    });
+    LJU.csv('客户确认单.csv', rows);
+    var miss = RULES.filter(function (r) { return !c[r.id]; }).length;
+    LJU.toast('已导出客户确认单.csv' + (miss ? '（还有 ' + miss + ' 条没选，导出为"未选"）' : ''), miss ? 'warn' : 'ok');
+  };
+
+  refresh();
+})();
+</script>
+</body>
+</html>

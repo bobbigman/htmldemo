@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动态盘点</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  .cols{display:grid;grid-template-columns:minmax(260px,1fr) minmax(380px,1.4fr) 360px;gap:14px;align-items:start}
+  @media (max-width:1180px){.cols{grid-template-columns:1fr}}
+  .howto{background:#fffaf0;border:1px dashed #e8a33d;border-radius:6px;padding:10px 14px;margin-bottom:14px;line-height:1.9;color:#7a4a00;font-size:12px}
+  .howto b{color:#a35a00}
+  .tip{font-size:12px;color:#5c7090;line-height:1.8;padding:8px 12px;background:var(--k3-body);border-bottom:1px solid var(--k3-line)}
+  .tip.warn{background:#fff6e6;color:#8a5200}
+  .form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 14px}
+  .form-row .field select,.form-row .field input{width:100%}
+  .form-row .full{grid-column:1/-1}
+  tr.dead td{color:#a8b3c2;text-decoration:line-through}
+  tr.dead td .tag,tr.dead td .btn{text-decoration:none}
+  .pda-card{background:#fff;border:1px solid var(--k3-line);border-radius:6px;padding:8px 10px;margin-bottom:8px}
+  .pda-card .t{display:flex;justify-content:space-between;font-weight:600;color:var(--k3-text);margin-bottom:4px;font-size:12px}
+  .pda-card .t small{font-weight:400;color:#8a9ab0;font-size:11px}
+  .pda-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;font-size:11px;color:#8a9ab0;text-align:center}
+  .pda-grid div b{display:block;font-size:13px;color:#27384c;margin-top:1px}
+  .pda-scan{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px}
+  .pda-scan input{flex:1;height:28px !important;min-width:0}
+  .pda-scan .diff{min-width:76px;text-align:right;font-weight:700}
+  .pda-small{font-size:11px;color:#6b7f99;line-height:1.7;margin-bottom:8px}
+  .phone-bd .btn.half{width:calc(50% - 4px);display:inline-block}
+  .stale{background:#fff1d6;color:#a35a00;border-radius:4px;padding:5px 8px;font-size:11px;margin-bottom:8px}
+  .sum-pos{color:#0a6b43;font-weight:700}
+  .sum-neg{color:#b02a1c;font-weight:700}
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var esc = LJU.esc, fmt = LJU.fmt;
+  var WH = '原料仓';
+  var CODES = ['RM001', 'RM002', 'RM003', 'RM004', 'RM005'];
+  /* 单据类型：缩写 + 方向（C3 共 9 种） */
+  var TYPES = [
+    { t: '采购入库', ab: 'CGRK', dir: 1 },
+    { t: '生产入库', ab: 'SCRK', dir: 1 },
+    { t: '其他入库', ab: 'QTRK', dir: 1 },
+    { t: '退货退料', ab: 'THTL', dir: 1 },
+    { t: '销售出库', ab: 'XSCK', dir: -1 },
+    { t: '生产领料', ab: 'SCLL', dir: -1 },
+    { t: '委外领料', ab: 'WWLL', dir: -1 },
+    { t: '其他出库', ab: 'QTCK', dir: -1 },
+    { t: '库存调拨调出', ab: 'DBCC', dir: -1 }
+  ];
+  function typeInfo(t) { return TYPES.filter(function (x) { return x.t === t; })[0]; }
+
+  /* PDA 上看到的账面快照：只有"打开盘点 / 刷新账面"才更新（演示 C6：不停仓） */
+  var snap = null;   // { code: adjust }
+
+  function st() { return LJ.state(); }
+  function plan() { return st().plan; }
+  function counted(d) { return d.status === '已提交' || d.status === '已审核'; }
+
+  /* 从头重算：基准 + Σ(dir×qty)，只算 已提交/已审核（C2） */
+  function adjustOf(code) {
+    var p = plan(), s = 0;
+    if (!p) return 0;
+    p.docs.forEach(function (d) { if (d.code === code && counted(d)) s += d.dir * d.qty; });
+    return LJ.r4(s);
+  }
+  function countedDocs() { var p = plan(); return p ? p.docs.filter(counted).length : 0; }
+  function takeSnap() {
+    snap = {};
+    plan().lines.forEach(function (l) { snap[l.code] = adjustOf(l.code); });
+  }
+  function snapStale() {
+    if (!snap || !plan()) return false;
+    return plan().lines.some(function (l) { return snap[l.code] !== adjustOf(l.code); });
+  }
+
+  function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n)); }
+  function signCls(n) { return n > 0 ? 'okm' : n < 0 ? 'badm' : 'dim'; }
+
+  function tagOf(s) {
+    var c = s === '已审核' ? 'ok' : s === '已提交' ? 'blue' : s === '已驳回' ? 'warn' : 'gray';
+    return '<span class="tag ' + c + '">' + esc(s) + '</span>';
+  }
+
+  /* ---------------- 动作 ---------------- */
+  window.act = {
+    create: function () {
+      var rows = st().inv.filter(function (r) { return r.wh === WH; });
+      var lines = [];
+      CODES.forEach(function (code, i) {
+        var m = LJ.mat(code), qty = 0;
+        rows.forEach(function (r) { if (r.code === code) qty += r.qty; });
+        lines.push({ loc: 'A0' + (i + 1), code: code, name: m ? m.name : code, unit: m ? m.unit : '', base: qty });
+      });
+      st().plan = { createdAt: LJ.now(), wh: WH, lines: lines, docs: [], pda: { opened: false, scans: {}, submitted: false } };
+      LJ.save();
+      snap = null;
+      LJU.toast('盘点方案已创建，以此刻为界（C1）', 'ok');
+      render();
+    },
+    rebuild: function () {
+      LJU.openDlg({
+        title: '重建盘点方案',
+        body: '重建会清掉现有的出入库单据和 PDA 上的扫描记录，并以<b>现在</b>的库存重新做基准。确定重建吗？',
+        okText: '确定重建',
+        onOk: function () { act.create(); }
+      });
+    },
+    addDoc: function () {
+      var p = plan(); if (!p) return;
+      var code = document.getElementById('f_code').value;
+      var tn = document.getElementById('f_type').value;
+      var qty = Number(document.getElementById('f_qty').value);
+      var status = document.getElementById('f_status').value;
+      if (!(qty > 0)) { LJU.toast('请先填写大于 0 的数量', 'warn'); return; }
+      var ti = typeInfo(tn);
+      var seq = p.docs.filter(function (d) { return d.type === tn; }).length + 1;
+      var no = ti.ab + LJ.ymd() + ('00' + seq).slice(-3);
+      var m = LJ.mat(code);
+      p.docs.push({ id: LJ.uid('PD'), no: no, type: tn, dir: ti.dir, code: code, qty: qty, status: status, time: LJ.now() });
+      LJ.save();
+      LJU.toast('已生成 ' + tn + ' ' + no + '（' + (m ? m.name : code) + ' ' + (ti.dir > 0 ? '+' : '−') + fmt(qty) + '）', 'ok');
+      renderMid(); renderPda();
+    },
+    setStatus: function (id, s) {
+      var d = plan().docs.filter(function (x) { return x.id === id; })[0];
+      if (!d) return;
+      d.status = s; LJ.save();
+      LJU.toast(d.no + ' 已' + (s === '已驳回' ? '驳回' : '删除') + '，到 PDA 点「刷新账面」会自动撤销这笔调整', 'warn');
+      renderMid(); renderPda();
+    },
+    openPda: function () {
+      var p = plan(); if (!p) return;
+      p.pda.opened = true; LJ.save();
+      takeSnap();
+      LJU.toast('已自动把方案建立后的 ' + countedDocs() + ' 张出入库单调整进账面', 'ok');
+      renderPda();
+    },
+    refresh: function () {
+      var p = plan(); if (!p || !p.pda.opened) return;
+      takeSnap();
+      LJU.toast('账面已重新计算（共计入 ' + countedDocs() + ' 张单据），已输入的扫描数量保留', 'ok');
+      renderPda();
+    },
+    scan: function (code, el) {
+      var p = plan(); if (!p) return;
+      var v = el.value;
+      if (v === '') delete p.pda.scans[code]; else p.pda.scans[code] = v;
+      LJ.save();
+      var line = p.lines.filter(function (l) { return l.code === code; })[0];
+      var cell = document.getElementById('diff_' + code);
+      if (cell && line) cell.innerHTML = diffHtml(line);
+    },
+    submit: function () {
+      var p = plan(); if (!p || !p.pda.opened) return;
+      var rows = '', gain = 0, loss = 0, n = 0;
+      p.lines.forEach(function (l) {
+        var raw = p.pda.scans[l.code];
+        if (raw === undefined || raw === '' || isNaN(raw)) {
+          rows += '<tr><td>' + esc(l.code) + ' ' + esc(l.name) + '</td><td class="num">' + fmt(l.base + snap[l.code]) + '</td><td class="num dim">未盘</td><td class="dim">—</td></tr>';
+          return;
+        }
+        n++;
+        var book = LJ.r4(l.base + snap[l.code]);
+        var d = LJ.r4(Number(raw) - book);
+        if (d > 0) gain += d; else loss += -d;
+        rows += '<tr><td>' + esc(l.code) + ' ' + esc(l.name) + '</td><td class="num">' + fmt(book) + '</td><td class="num">' + fmt(Number(raw)) + '</td>' +
+          '<td class="num ' + (d > 0 ? 'sum-pos' : d < 0 ? 'sum-neg' : 'dim') + '">' + (d === 0 ? '账实相符' : (d > 0 ? '盘盈 +' : '盘亏 −') + fmt(Math.abs(d))) + '</td></tr>';
+      });
+      LJU.openDlg({
+        title: '提交盘点 · 盈亏汇总',
+        wide: false,
+        body: '<table><thead><tr><th>物料</th><th class="num">调整后账面</th><th class="num">扫描数量</th><th>结果</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+          '<div class="note" style="margin-top:10px;border:0">已盘 ' + n + ' 项：盘盈合计 <b class="sum-pos">+' + fmt(LJ.r4(gain)) + '</b>，盘亏合计 <b class="sum-neg">−' + fmt(LJ.r4(loss)) + '</b>。<br>盘盈盘亏单沿用金蝶标准生成（演示不再重复）。</div>',
+        okText: '确认提交',
+        onOk: function () {
+          if (n === 0) { LJU.toast('还没有输入任何扫描数量，请先扫描/输入', 'warn'); return false; }
+          p.pda.submitted = true; LJ.save();
+          LJU.toast('盘点已提交', 'ok');
+          renderPda();
+        }
+      });
+    }
+  };
+
+  /* ---------------- 渲染 ---------------- */
+  function diffHtml(l) {
+    var p = plan(), raw = p.pda.scans[l.code];
+    if (raw === undefined || raw === '' || isNaN(raw)) return '<span class="dim">待扫描</span>';
+    var book = LJ.r4(l.base + (snap ? snap[l.code] : 0));
+    var d = LJ.r4(Number(raw) - book);
+    if (d === 0) return '<span class="dim">账实相符</span>';
+    return '<span class="' + (d > 0 ? 'okm' : 'badm') + '">' + (d > 0 ? '盘盈 +' : '盘亏 −') + fmt(Math.abs(d)) + '</span>';
+  }
+
+  function renderLeft() {
+    var p = plan(), h = '';
+    h += '<div class="panel"><div class="panel-h">① 盘点方案（PC 端）</div>';
+    if (!p) {
+      h += '<div class="tip">还没有盘点方案。创建后，系统会记下<b>此刻</b>原料仓每个仓位的数量作为基准（C1）；之后产生的出入库才需要调整。</div>' +
+        '<div style="padding:18px;text-align:center"><button class="btn primary newfn" style="height:34px" onclick="act.create()">创建盘点方案</button></div>';
+    } else {
+      h += '<div class="tip">方案创建时间：<b>' + esc(p.createdAt) + '</b>　仓库：<b>' + esc(p.wh) + '</b><br>以创建这一刻为界（C1）：之后的出入库单会自动调整账面。</div>' +
+        '<div class="table-wrap"><table><thead><tr><th>仓位</th><th>物料</th><th class="num">基准数量</th></tr></thead><tbody>' +
+        p.lines.map(function (l) {
+          return '<tr><td>' + esc(l.loc) + '</td><td>' + esc(l.code) + ' ' + esc(l.name) + '</td><td class="num">' + fmt(l.base) + ' ' + esc(l.unit) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div style="padding:10px 14px"><button class="btn danger sm" onclick="act.rebuild()">重建方案</button></div>';
+    }
+    h += '</div>';
+    document.getElementById('colL').innerHTML = h;
+  }
+
+  function renderMid() {
+    var p = plan(), h = '';
+    h += '<div class="panel"><div class="panel-h">② 仓库现场作业（模拟出入库，不停仓）</div>' +
+      '<div class="tip warn">实物离开仓位时要及时提交单据，否则盘点会有误差（C5）。盘点期间不锁仓，照常出入库（C6）。</div>';
+    if (!p) {
+      h += '<div class="empty">请先在左侧创建盘点方案，再来造出入库单。</div></div>';
+      document.getElementById('colM').innerHTML = h; return;
+    }
+    h += '<div class="form-row">' +
+      '<div class="field"><label>物料</label><select id="f_code">' +
+      p.lines.map(function (l) { return '<option value="' + esc(l.code) + '">' + esc(l.code) + ' ' + esc(l.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>单据类型</label><select id="f_type">' +
+      TYPES.map(function (x) { return '<option value="' + x.t + '">' + x.t + '（' + (x.dir > 0 ? '入 +' : '出 −') + '）</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>数量</label><input type="number" id="f_qty" min="0" step="any" value="50"></div>' +
+      '<div class="field"><label>单据状态</label><select id="f_status"><option>已提交</option><option>已审核</option></select></div>' +
+      '<div class="full"><button class="btn primary" onclick="act.addDoc()">生成单据</button> <span class="dim">　已提交没审核也算（C2）</span></div></div>';
+    h += '<div class="table-wrap"><table><thead><tr><th>时间</th><th>单号</th><th>物料</th><th class="num">±数量</th><th>状态</th><th>操作</th></tr></thead><tbody>';
+    if (!p.docs.length) h += '<tr><td colspan="6" class="empty">还没有单据，上面选一选，造 2～3 张试试。</td></tr>';
+    p.docs.slice().reverse().forEach(function (d) {
+      var live = counted(d), m = LJ.mat(d.code);
+      h += '<tr class="' + (live ? '' : 'dead') + '"><td>' + esc(d.time.slice(5, 16)) + '</td>' +
+        '<td title="' + esc(d.type) + '">' + esc(d.no) + '<br><span class="dim">' + esc(d.type) + '</span></td>' +
+        '<td>' + esc(d.code) + ' ' + esc(m ? m.name : '') + '</td>' +
+        '<td class="num ' + (live ? signCls(d.dir) : '') + '">' + (d.dir > 0 ? '+' : '−') + fmt(d.qty) + '</td>' +
+        '<td>' + tagOf(d.status) + '</td>' +
+        '<td>' + (live
+          ? '<button class="btn sm" onclick="act.setStatus(\'' + d.id + '\',\'已驳回\')">驳回</button> <button class="btn sm danger" onclick="act.setStatus(\'' + d.id + '\',\'已删除\')">删除</button>'
+          : '<span class="dim">不计入账面</span>') + '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    document.getElementById('colM').innerHTML = h;
+  }
+
+  function renderPda() {
+    var p = plan(), h = '';
+    h += '<div class="phone"><div class="phone-hd"><span>PDA · 动态盘点</span><small>' + (p ? esc(p.wh) : '') + '</small></div><div class="phone-bd">';
+    if (!p) {
+      h += '<div class="empty">请先在 PC 创建盘点方案</div>';
+    } else if (!p.pda.opened) {
+      h += '<div class="pda-small">方案已创建，共 ' + p.lines.length + ' 个仓位。点下面按钮开始盘点，系统会自动把方案建立后的出入库调整进账面。</div>' +
+        '<button class="btn primary" onclick="act.openPda()">打开盘点</button>';
+    } else {
+      if (!snap) takeSnap();
+      h += '<div class="pda-small">调整后账面 = 方案基准 ± 之后的出入库（C4）。已提交没审核的也算；之后被驳回/删除，点「刷新账面」自动撤销（C2）。</div>';
+      if (snapStale()) h += '<div class="stale">⚠ 盘点期间仓库有新的出入库变动，点「刷新账面」更新。</div>';
+      p.lines.forEach(function (l) {
+        var adj = snap[l.code], book = LJ.r4(l.base + adj), sv = p.pda.scans[l.code];
+        h += '<div class="pda-card"><div class="t"><span>' + esc(l.name) + '</span><small>' + esc(l.loc) + ' · ' + esc(l.code) + '</small></div>' +
+          '<div class="pda-grid"><div>方案基准<b>' + fmt(l.base) + '</b></div>' +
+          '<div>调整<b class="' + signCls(adj) + '">' + (adj === 0 ? '0' : signed(adj)) + '</b></div>' +
+          '<div>调整后账面<b>' + fmt(book) + '</b></div><div>单位<b>' + esc(l.unit) + '</b></div></div>' +
+          '<div class="pda-scan"><span>扫描数量</span><input type="number" step="any" min="0" placeholder="输入" value="' + (sv === undefined ? '' : esc(sv)) + '"' +
+          (p.pda.submitted ? ' disabled' : '') + ' oninput="act.scan(\'' + l.code + '\',this)">' +
+          '<span class="diff" id="diff_' + l.code + '">' + diffHtml(l) + '</span></div></div>';
+      });
+      if (p.pda.submitted) {
+        h += '<div class="stale" style="background:#e2f5ec;color:#0a6b43">✔ 本轮盘点已提交。想再盘一次，请在 PC 左侧「重建方案」。</div>';
+      } else {
+        h += '<button class="btn half" onclick="act.refresh()">刷新账面</button> <button class="btn primary half" onclick="act.submit()">提交盘点</button>';
+      }
+    }
+    h += '</div></div>';
+    document.getElementById('colR').innerHTML = '<div class="panel"><div class="panel-h">③ PDA（手机端）</div><div class="panel-b" style="background:var(--k3-body)">' + h + '</div></div>';
+  }
+
+  function render() {
+    var app = document.getElementById('app');
+    app.innerHTML = LJU.pageHead('动态盘点', '新增功能',
+      '对应评估方案第 3 项，默认规则 C1～C7：以方案创建时刻为界（C1）；已提交没审核的单据也算，驳回/删除后下次刷新自动撤销（C2）；纳入 9 种出入库单据（C3）；盘盈盘亏 = 扫描数量 − 调整后账面（C4）；不锁仓（C6）；仓位、批号沿用现有启用（C7）。') +
+      '<div class="howto"><b>演示这样玩：</b> ① 点「创建盘点方案」　② 在中间造 2～3 张出入库单　③ 在手机里点「打开盘点」，看账面已经自动调整　④ 回中间「驳回」其中一张，再回手机点「刷新账面」，看那一笔被撤销。</div>' +
+      '<div class="cols"><div id="colL"></div><div id="colM"></div><div id="colR"></div></div>';
+    renderLeft(); renderMid(); renderPda();
+  }
+
+  LJ.reload();
+  render();
+})();
+</script>
+</body>
+</html>

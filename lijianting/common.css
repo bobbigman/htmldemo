@@ -1,0 +1,201 @@
+/* ===== 星空现网设计令牌（2026-11-27 只读量自现网销售订单列表页） ===== */
+:root{
+  --k3-top:#2383EB;      /* 顶栏 */
+  --k3-tabbar:#F5F7FB;   /* 标签条 */
+  --k3-body:#FAFCFF;     /* 页底 */
+  --k3-th:#EEF2F8;       /* 表头 */
+  --k3-text:#313338;     /* 单元格字 */
+  --k3-tool:#515967;     /* 工具条字 */
+  --k3-chip-bd:#A1BACB;  /* 方案按钮边框 */
+  --k3-chip-tx:#5C7390;  /* 方案按钮文字 */
+  --k3-active:#3880FE;   /* 当前标签 / 高亮蓝 */
+  --k3-link:#0000FF;     /* 单据编号链接 */
+  --k3-foot:#F5F5F5;     /* 合计行 */
+  --k3-btn:#2D6FE6;      /* 表单页蓝按钮 */
+  --k3-line:#E4E9F0;     /* 细线 */
+}
+
+*{margin:0;padding:0;box-sizing:border-box;font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:13px}
+html,body{height:100%}
+body{background:var(--k3-body);color:var(--k3-text)}
+.page{padding:14px 16px 48px}
+@media(max-width:1000px){.grid2,.grid3,.grid4{grid-template-columns:1fr}}
+
+/* 页头 */
+.head{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.head h1{font-size:16px;color:#2b3a52}
+.badge{font-size:11px;background:#e2f5ec;color:#0a6b43;border-radius:10px;padding:3px 10px}
+.badge.new{background:#fff1d6;color:#a35a00}
+.head-rule{font-size:12px;color:#5c7390;line-height:1.7;margin-bottom:12px}
+
+/* 面板与按钮 */
+.panel{background:#fff;border:1px solid var(--k3-line);border-radius:2px;margin-bottom:14px;overflow:hidden}
+.panel-h{padding:9px 14px;background:var(--k3-th);border-bottom:1px solid var(--k3-line);font-weight:600;color:#333;display:flex;align-items:center;gap:8px}
+.panel-b{padding:14px}
+.toolbar{padding:0 6px;min-height:40px;display:flex;align-items:center;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--k3-line);background:#fff}
+.kbtn{border:0;background:transparent;color:var(--k3-tool);padding:0 13px;height:38px;cursor:pointer;font-size:12px;border-radius:0}
+.kbtn:hover{color:var(--k3-active);background:#f0f5fe}
+.kbtn.gray{color:#a3adba}
+.btn{height:28px;padding:0 12px;border:1px solid var(--k3-chip-bd);background:#fff;border-radius:2px;cursor:pointer;color:var(--k3-tool);font-size:12px}
+.btn:hover{border-color:var(--k3-active);color:var(--k3-active)}
+.btn.primary{background:var(--k3-btn);color:#fff;border-color:var(--k3-btn)}
+.btn.primary:hover{background:#1f5fcc;color:#fff}
+.btn.danger{background:#fff;color:#b02a1c;border-color:#e3b3ad}
+.btn.danger:hover{background:#fdeeee}
+.btn.sm{height:24px;padding:0 8px;font-size:12px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+input[type=text],input[type=number],select,textarea{height:26px;border:1px solid #cfd8e4;border-radius:4px;padding:0 8px;background:#fff;color:var(--k3-text);outline:none;font-size:12px}
+input:focus,select:focus,textarea:focus{border-color:var(--k3-active)}
+textarea{height:auto;padding:6px 8px}
+
+/* 表格 */
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse}
+th,td{border-bottom:1px solid #e9eef5;padding:0 10px;height:34px;text-align:left;white-space:nowrap;color:var(--k3-text)}
+th{background:var(--k3-th);color:#333;font-weight:600;font-size:12px;height:38px}
+tr:hover td{background:#f3f8ff}
+.num{text-align:right}
+td.wrap,th.wrap{white-space:normal}
+tr.row-auto td{background:#effaf3}
+tr.row-info td{background:#eef5fd}
+tr.row-todo td{background:#fff6e6}
+tr.row-err td{background:#fdeeee}
+tr.grpA td{background:#fff}
+tr.grpB td{background:#f8fbfe}
+tr.flash td{animation:flash 1.2s}
+@keyframes flash{0%{background:#ffe9a8}100%{background:transparent}}
+.hl{animation:hl 1.4s}
+@keyframes hl{0%{background:#ffe9a8}100%{background:transparent}}
+.empty{text-align:center;color:#9aaabf;padding:34px;font-size:13px}
+
+/* 标签 */
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;white-space:nowrap}
+.tag.ok{background:#e2f5ec;color:#0a6b43}
+.tag.warn{background:#fff1d6;color:#a35a00}
+.tag.err{background:#fde8e6;color:#b02a1c}
+.tag.blue{background:#e3eefb;color:#1a5fd0}
+.tag.gray{background:#eef1f5;color:#7d8b9b}
+
+/* 说明条与高亮 */
+.note{font-size:12px;color:#5c7390;padding:10px 12px;border-bottom:1px solid #edf1f7;background:#f8fbfe;line-height:1.8}
+.newfn{border:1.5px dashed #e8a33d;background:#fffaf0;border-radius:4px;position:relative}
+.newfn::before{content:"新增";position:absolute;top:-9px;left:10px;background:#e8a33d;color:#fff;font-size:10px;line-height:16px;padding:0 6px;border-radius:8px}
+button.newfn,.kbtn.newfn{padding:0 12px;height:30px;margin:0 6px;color:#a35a00;font-weight:600}
+.dim{color:#8a9ab0;font-size:12px}
+.okm{color:#0a6b43;font-weight:700}
+.badm{color:#b02a1c;font-weight:700}
+.up{color:#b02a1c}
+.down{color:#0a6b43}
+.readonly{color:#8a9ab0;background:#f4f6f9;border:1px dashed #c9d3df;border-radius:3px;padding:1px 6px;font-size:12px}
+
+/* 栅格与字段 */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 18px}
+.field{display:flex;flex-direction:column;gap:3px}
+.field label{font-size:11px;color:#8a9ab0}
+.field .v{min-height:20px;color:#27384c}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 14px;background:var(--k3-body);border:1px solid var(--k3-line);border-radius:2px;margin-bottom:14px}
+.chips .lbl{font-size:12px;font-weight:700;color:var(--k3-tool);margin-right:4px}
+.chip{border:1px solid var(--k3-chip-bd);background:var(--k3-body);border-radius:2px;padding:0 12px;height:26px;cursor:pointer;font-size:12px;color:var(--k3-chip-tx)}
+.chip:hover{border-color:#e8a33d;color:#a35a00;background:#fffaf0}
+.tabs{display:flex;border-bottom:1px solid var(--k3-line);background:#fff;padding:0 8px}
+.tabs .tab{padding:9px 16px;cursor:pointer;color:#5c7390;border-bottom:2px solid transparent}
+.tabs .tab.on{color:var(--k3-active);border-bottom-color:var(--k3-active);font-weight:600}
+.tabs .cnt{background:#fde8e6;color:#b02a1c;border-radius:9px;font-size:11px;padding:0 6px;margin-left:4px}
+
+/* 弹窗 */
+.mask{position:fixed;inset:0;background:rgba(16,36,64,.45);z-index:2000;display:none;align-items:center;justify-content:center}
+.mask.show{display:flex}
+.dlg{width:560px;max-width:94vw;max-height:92vh;background:#fff;border-radius:4px;overflow:hidden;display:flex;flex-direction:column}
+.dlg.wide{width:1020px}
+.dlg h3{padding:12px 16px;background:var(--k3-th);border-bottom:1px solid var(--k3-line);font-size:14px;color:#2b3a52}
+.dlg .bd{padding:16px;line-height:1.8;color:#33485f;overflow:auto}
+.dlg .ft{padding:10px 16px;text-align:right;border-top:1px solid #eef2f7;display:flex;justify-content:flex-end;gap:8px}
+.dlg h4{font-size:13px;color:#2b3a52;margin:12px 0 6px}
+.dlg h4:first-child{margin-top:0}
+
+/* toast */
+.toast-box{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{background:#17324d;color:#fff;padding:9px 18px;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:620px;line-height:1.6}
+.toast.ok{background:#0a6b43}
+.toast.warn{background:#a35a00}
+.toast.err{background:#b02a1c}
+
+/* PDA 手机外框 */
+.phone{width:330px;max-width:100%;border:9px solid #1d2733;border-radius:30px;background:#fff;overflow:hidden;box-shadow:0 8px 22px rgba(20,40,70,.25);margin:0 auto}
+.phone-hd{background:var(--k3-top);color:#fff;padding:10px 14px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.phone-hd small{font-weight:400;font-size:11px;color:#d7e8fb}
+.phone-bd{padding:12px;background:#f6f8fb;min-height:420px}
+.phone-bd .btn{width:100%;height:34px;margin-top:8px}
+.phone-bd .field{margin-bottom:8px}
+.phone-bd input,.phone-bd select{width:100%;height:32px}
+.phone-tabs{display:flex;background:#e9eff6}
+.phone-tabs span{flex:1;text-align:center;padding:8px 2px;font-size:12px;color:#5c7390;cursor:pointer}
+.phone-tabs span.on{background:#fff;color:var(--k3-active);font-weight:600}
+
+/* ================= 星空现网观感（k3-*） ================= */
+
+/* 列表页工具条：白底、文字菜单、项间距 13px、带下拉的项后跟小三角 */
+.k3-menubar{display:flex;align-items:center;flex-wrap:wrap;background:#fff;min-height:45px;padding:0 4px;border-bottom:1px solid var(--k3-line)}
+.k3-menubar .mi{display:inline-flex;align-items:center;height:45px;padding:0 13px;font-size:12px;color:var(--k3-tool);cursor:pointer;white-space:nowrap;border:0;background:transparent}
+.k3-menubar .mi:hover{color:var(--k3-active);background:#f0f5fe}
+.k3-menubar .mi.dd::after{content:"";margin-left:5px;border:4px solid transparent;border-top-color:#8a95a5;border-bottom:0}
+.k3-menubar .mi.off{color:#b5bec9;cursor:default}
+.k3-menubar .mi.off:hover{background:transparent;color:#b5bec9}
+.k3-menubar .sep{width:1px;height:13px;background:#d6dde7;margin:0 2px}
+.k3-menubar .mi.newfn{height:30px;margin:0 8px}
+
+/* 我的方案行 */
+.k3-scheme{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:var(--k3-body);padding:8px 14px 4px}
+.k3-scheme .lbl{font-size:12px;font-weight:700;color:var(--k3-tool);margin-right:4px}
+.k3-chip{height:26px;padding:0 12px;border:1px solid var(--k3-chip-bd);border-radius:2px;background:var(--k3-body);color:var(--k3-chip-tx);font-size:12px;cursor:pointer;white-space:nowrap}
+.k3-chip:hover{border-color:var(--k3-active);color:var(--k3-active)}
+.k3-chip.on{border-color:var(--k3-active);color:var(--k3-active);background:#eaf2ff}
+
+/* 快捷过滤行 */
+.k3-quick{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:var(--k3-body);padding:4px 14px 10px;color:var(--k3-tool);font-size:12px}
+.k3-quick .lbl{font-weight:700;margin-right:2px}
+.k3-quick select,.k3-quick input[type=text]{height:23px;border:1px solid #cfd8e4;border-radius:4px;font-size:12px;background:#fff}
+.k3-quick input[type=text]{width:256px}
+.k3-quick .go{width:34px;height:28px;border:0;border-radius:2px;background:var(--k3-btn);color:#fff;cursor:pointer}
+.k3-quick a{color:var(--k3-active);cursor:pointer;text-decoration:none}
+
+/* 数据表：表头 41、行 34、字 13、单据编号蓝链接 */
+.k3-grid{width:100%;border-collapse:collapse;background:#fff}
+.k3-grid th{height:41px;background:var(--k3-th);color:#333;font-size:12px;font-weight:600;padding:0 10px;border-bottom:1px solid #dde4ee;text-align:left}
+.k3-grid td{height:34px;font-size:13px;color:var(--k3-text);padding:0 10px;border-bottom:1px solid #edf1f6;white-space:nowrap}
+.k3-grid td.num,.k3-grid th.num{text-align:right}
+.k3-grid td.link,.k3-grid td a.link{color:var(--k3-link);cursor:pointer;text-decoration:none}
+.k3-grid td.link:hover,.k3-grid td a.link:hover{text-decoration:underline}
+.k3-grid th.ck,.k3-grid td.ck{width:32px;padding:0 8px;text-align:center}
+.k3-grid tr:hover td{background:#f3f8ff}
+.k3-grid tr.sel td{background:#e3eeff}
+.k3-grid th.newcol{background:#fff1d6;color:#a35a00}
+.k3-foot{display:flex;align-items:center;height:36px;background:var(--k3-foot);padding:0 14px;font-size:13px;color:#555;border-top:1px solid var(--k3-line)}
+.k3-pager{display:flex;align-items:center;gap:12px;height:36px;padding:0 14px;font-size:13.9px;color:#65676A;background:#fff;border-top:1px solid var(--k3-line)}
+.k3-pager input{width:40px;height:22px;text-align:center}
+
+/* 表单页（现网实测：销售订单-修改）：顶部是白底文字菜单，不是蓝按钮 */
+.k3-btnbar{display:flex;align-items:center;flex-wrap:wrap;background:#fff;min-height:45px;padding:0 4px;border-bottom:1px solid var(--k3-line)}
+.k3-btnbar .b{display:inline-flex;align-items:center;height:45px;padding:0 13px;border:0;background:transparent;color:var(--k3-tool);font-size:13px;cursor:pointer;white-space:nowrap}
+.k3-btnbar .b:hover{color:var(--k3-active);background:#f0f5fe}
+.k3-btnbar .b.dd::after{content:"";margin-left:5px;border:4px solid transparent;border-top-color:#8a95a5;border-bottom:0}
+.k3-btnbar .b.off{color:#C0C0C0;cursor:default}
+.k3-btnbar .b.off:hover{background:transparent;color:#C0C0C0}
+.k3-btnbar .b.off.dd::after{border-top-color:#C0C0C0}
+.k3-btnbar .b.newfn{height:30px;margin:0 8px;color:#a35a00;background:#fffaf0;border:1.5px dashed #e8a33d;border-radius:4px;padding:0 12px;font-weight:600}
+.k3-btnbar .sp{flex:1}
+/* 页签：选中蓝底白字，未选中透明深字，82×30 上圆角 */
+.k3-formtabs{display:flex;gap:2px;background:var(--k3-body);padding:8px 19px 0}
+.k3-formtabs .ft{width:82px;height:30px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#273447;border-radius:4px 4px 0 0;cursor:pointer}
+.k3-formtabs .ft:hover{background:#e9eef7}
+.k3-formtabs .ft.on{background:var(--k3-active);color:#fff;cursor:default}
+/* 区块卡片：白底圆角 4，标题 16px #276FF5 前带折叠三角 */
+.k3-card{background:#fff;border-radius:4px;margin:0 19px 12px;padding:4px 0 10px}
+.k3-sec{display:flex;align-items:center;gap:6px;padding:0 14px;height:30px;font-size:16px;color:#276FF5}
+.k3-sec::before{content:"";border:5px solid transparent;border-top-color:#276FF5;border-bottom:0;margin-right:2px}
+.k3-lbl{font-size:12px;color:var(--k3-tool);text-align:right;width:75px;display:inline-block}
+.k3-lbl.req::after{content:"*";color:#f5222d;margin-left:2px}
+.k3-lbl.base{color:#0E8BEB}
+.k3-inp{display:inline-block;background:#E8EBF0;border-radius:4px;min-height:21px;line-height:21px;padding:0 6px;font-size:12px;color:#2A3338}

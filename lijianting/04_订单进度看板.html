@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>订单进度看板</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  /* 列多，收窄留白，让右侧「操作」在常见屏幕上直接可见 */
+  th,td{padding:7px 3px;font-size:12px}
+  th small{font-size:9px}
+  .nw{background:#fffaf0!important}
+  th.nw{color:#a35a00;border-bottom:2px solid #e8a33d}
+  .sc{box-shadow:inset 0 0 0 1px #e8a39b}
+  th.sc{color:#b02a1c;box-shadow:inset 0 0 0 1.5px #e0463a}
+  tr.first td{border-top:2px solid #c3d2e2}
+  tr.g1 td{background:#fff}
+  tr.g2 td{background:var(--k3-body)}
+  tr.g1.flash td,tr.g2.flash td{animation:flash 1.4s}
+  .tools{display:flex;gap:12px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--k3-line);background:var(--k3-body);flex-wrap:wrap}
+  .tools input[type=text]{width:220px}
+  .tools .sp{flex:1}
+  .legend{display:inline-block;width:14px;height:12px;vertical-align:middle;margin-right:4px;border-radius:2px}
+  th small{font-weight:400;color:#8a9ab0;font-size:10px;display:block}
+  .dlgrow{display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+
+<script>
+(function () {
+  'use strict';
+  var filterText = '', onlyOpen = false, flashKey = '';
+
+  function st() { return LJ.state(); }
+  function pct(a, b) { return b > 0 ? (Math.round(a / b * 1000) / 10).toFixed(1) + '%' : '—'; }
+  function taskTag(t) {
+    return '<span class="tag ' + (t === '完工' ? 'ok' : t === '开工' ? 'blue' : 'gray') + '">' + LJU.esc(t) + '</span>';
+  }
+  function bizTag(b) {
+    return '<span class="tag ' + (b === '正常' ? 'gray' : 'warn') + '">' + LJU.esc(b) + '</span>';
+  }
+
+  function render() {
+    var s = st(), rows = '', shown = 0, total = 0, gi = 0;
+    s.board.forEach(function (o) {
+      var vis = o.rows.filter(function (r) {
+        total++;
+        if (onlyOpen && r.task === '完工') return false;
+        if (filterText) {
+          var k = filterText.toLowerCase();
+          var hay = (o.soNo + ' ' + r.code + ' ' + r.name + ' ' + r.moNo).toLowerCase();
+          if (hay.indexOf(k) < 0) return false;
+        }
+        return true;
+      });
+      if (!vis.length) return;
+      gi++;
+      var cls = gi % 2 ? 'g1' : 'g2';
+      vis.forEach(function (r, i) {
+        shown++;
+        var stocked = r.good + r.bad;
+        var key = o.soNo + '|' + r.moNo;
+        rows += '<tr class="' + cls + (i === 0 ? ' first' : '') + (flashKey === key ? ' flash' : '') + '">' +
+          '<td>' + (i === 0 ? '<b>' + LJU.esc(o.soNo) + '</b><br><span class="dim">' + LJU.esc(o.cust) + '</span>' : '') + '</td>' +
+          '<td><span class="tag ' + (r.kind === '产成品' ? 'blue' : 'gray') + '">' + LJU.esc(r.kind) + '</span></td>' +
+          '<td>' + LJU.esc(r.code) + '<br><span class="dim">' + LJU.esc(r.name) + '</span></td>' +
+          '<td>' + LJU.esc(r.moNo) + '</td>' +
+          '<td class="num">' + LJU.fmt(r.qty) + ' ' + LJU.esc(r.unit) + '</td>' +
+          '<td class="sc">' + taskTag(r.task) + '</td><td class="sc"><span class="tag gray">' + LJU.esc(r.plan) + '</span></td><td class="sc">' + bizTag(r.biz) + '</td>' +
+          '<td class="num">' + LJU.fmt(r.reported) + '</td>' +
+          '<td class="num nw">' + LJU.fmt(stocked) + '</td><td class="num nw">' + LJU.fmt(r.good) + '</td><td class="num nw">' + LJU.fmt(r.bad) + '</td><td class="num nw">' + LJU.fmt(r.scrap) + '</td>' +
+          '<td class="num nw">' + LJU.fmt(LJ.dullOf(r.code)) + '</td>' +
+          '<td class="num nw">' + pct(r.good, r.reported) + '</td><td class="num nw">' + (r.reported > 0 ? pct(r.good, r.qty) : '—') + '</td>' +
+          '<td><button class="btn sm" data-rep="' + LJU.esc(key) + '">模拟汇报</button></td></tr>';
+      });
+    });
+    if (!rows) rows = '<tr><td colspan="17" class="empty">没有符合条件的工单</td></tr>';
+
+    var h = LJU.pageHead('订单进度看板', '第2项 · 工单汇报自动回写',
+      '对应《开发评估方案》第 2 项，默认规则 B6～B8：车间汇报、入库后，良品/不良/报废数和收率、产率自动回写到这张列表和销售订单，不用再手工对数。');
+    h += '<div class="panel"><div class="k3-menubar">' +
+      '<span class="mi off dd" data-off="1">过滤</span><button class="mi" id="btnRef">刷新</button><span class="sep"></span>' +
+      '<span class="mi off dd" data-off="1">业务操作</span><span class="mi off dd" data-off="1">业务查询</span><span class="sep"></span>' +
+      '<span class="mi off" data-off="1">列表导出</span><span class="mi off" data-off="1">打印</span></div>' +
+      '<div class="tools">' +
+      '<input type="text" id="kw" placeholder="按订单号 / 物料 / 工单号搜索" value="' + LJU.esc(filterText) + '">' +
+      '<label><input type="checkbox" id="ck"' + (onlyOpen ? ' checked' : '') + '> 仅看未完工</label>' +
+      '<span class="dim">（用系统原生功能筛查）</span><span class="sp"></span>' +
+      '<span class="dim">共 ' + shown + ' / ' + total + ' 行</span></div>' +
+      '<div class="note"><span class="legend" style="background:#fffaf0;border:1px dashed #e8a33d"></span>橙底的列 = <b>本次新增</b>的回写列（入库、良品、不良、报废、呆滞、收率、产率）　' +
+      '<span class="legend" style="border:1.5px solid #e0463a"></span>红框三列 = 任务状态 / 计划状态 / 业务状态，随汇报自动变化。<br>' +
+      '工单收率 = 良品 ÷ 汇报数；产率 = 良品 ÷ 工单数量（B7，汇报为 0 时显示「—」）。点「模拟车间汇报」看数字怎么跟着动（B6）。</div>' +
+      '<div class="table-wrap"><table><thead><tr>' +
+      '<th>订单号 / 客户</th><th>行类型</th><th>物料</th><th>工单号</th><th class="num">工单数量</th>' +
+      '<th class="sc">任务状态</th><th class="sc">计划状态</th><th class="sc">业务状态</th>' +
+      '<th class="num">汇报数</th>' +
+      '<th class="num nw">入库数<small>良品+不良</small></th><th class="num nw">良品入库</th><th class="num nw">不良品入库</th><th class="num nw">报废数</th>' +
+      '<th class="num nw">呆滞数<small>物料维度参考值</small></th><th class="num nw">工单收率</th><th class="num nw">产率</th><th>操作</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+    document.getElementById('app').innerHTML = h;
+    var kw = document.getElementById('kw');
+    kw.addEventListener('input', function () {
+      filterText = kw.value.trim();
+      var pos = kw.selectionStart;
+      render();
+      var k2 = document.getElementById('kw'); k2.focus(); try { k2.setSelectionRange(pos, pos); } catch (e) {}
+    });
+    document.getElementById('ck').addEventListener('change', function (e) { onlyOpen = e.target.checked; render(); });
+    flashKey = '';
+  }
+
+  function findRow(key) {
+    var p = key.split('|'), hit = null;
+    st().board.forEach(function (o) {
+      if (o.soNo !== p[0]) return;
+      o.rows.forEach(function (r) { if (r.moNo === p[1]) hit = { o: o, r: r }; });
+    });
+    return hit;
+  }
+
+  function openReport(key) {
+    var hit = findRow(key); if (!hit) return;
+    var r = hit.r;
+    var body = '<div>工单 <b>' + LJU.esc(r.moNo) + '</b>　' + LJU.esc(r.name) + '　数量 ' + LJU.fmt(r.qty) + ' ' + LJU.esc(r.unit) +
+      '<br><span class="dim">目前已汇报 ' + LJU.fmt(r.reported) + '，良品 ' + LJU.fmt(r.good) + '，不良 ' + LJU.fmt(r.bad) + '，报废 ' + LJU.fmt(r.scrap) + '。本次填写的数会累加上去。</span></div>' +
+      '<div class="dlgrow"><label>良品数量</label><input type="number" id="rpG" min="0" value="50">' +
+      '<label>不良品数量</label><input type="number" id="rpB" min="0" value="2">' +
+      '<label>报废数量</label><input type="number" id="rpS" min="0" value="1"></div>';
+    LJU.openDlg({ title: '模拟车间汇报', body: body, okText: '确认汇报', onOk: function () {
+      var g = Number(document.getElementById('rpG').value), b = Number(document.getElementById('rpB').value), sc = Number(document.getElementById('rpS').value);
+      if (isNaN(g) || isNaN(b) || isNaN(sc) || g < 0 || b < 0 || sc < 0) { LJU.toast('数量要填 0 或正数', 'warn'); return false; }
+      if (g + b + sc <= 0) { LJU.toast('良品、不良、报废至少要有一项大于 0', 'warn'); return false; }
+      doReport(key, g, b, sc);
+    } });
+  }
+
+  function doReport(key, g, b, sc) {
+    var hit = findRow(key); if (!hit) return;
+    var r = hit.r, s = st();
+    r.good = LJ.r4(r.good + g); r.bad = LJ.r4(r.bad + b); r.scrap = LJ.r4(r.scrap + sc);
+    r.reported = LJ.r4(r.reported + g + b + sc);
+    if (r.task === '未开工') r.task = '开工';
+    var done = r.good + r.bad;
+    if (done >= r.qty) { r.task = '完工'; r.biz = '完工待结案'; }
+    s.docs.forEach(function (d) { if (d.type === '生产工单' && d.no === r.moNo) d.done = LJ.r4(r.good + r.bad); });
+    LJ.save();
+    flashKey = key;
+    render();
+    LJU.toast('工单汇报已保存，销售订单与列表已自动回写（B6）' + (r.task === '完工' ? '；该工单已完工，业务状态改为「完工待结案」' : ''), 'ok');
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var rb = t.closest('[data-rep]');
+    if (rb) { openReport(rb.getAttribute('data-rep')); return; }
+    if (t.closest('[data-off]')) { LJU.toast('金蝶原有功能，演示不操作'); return; }
+    if (t.closest('#btnRef')) {
+      LJ.reload(); LJ.syncBoard(); LJ.save(); render();
+      LJU.toast('已刷新（B6 兜底：数字没跟上时点这里重算）', 'ok');
+    }
+  });
+
+  LJ.syncBoard();
+  LJ.save();
+  render();
+})();
+</script>
+</body>
+</html>

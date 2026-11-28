@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232383EB'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='white'%3E%E9%87%91%3C/text%3E%3C/svg%3E">
+<title>金蝶云·星空旗舰版 · 二次开发演示</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<style>
+html,body{height:100%}
+body{display:flex;flex-direction:column;height:100vh;overflow:hidden;background:var(--k3-body)}
+
+/* 顶栏：现网 #2383EB / 48px */
+.topbar{height:48px;background:var(--k3-top);color:#fff;display:flex;align-items:center;padding:0 16px 0 10px;flex-shrink:0;position:relative;z-index:50}
+.topbar *{color:#fff}
+.waffle{width:34px;height:34px;border:0;background:transparent;cursor:pointer;border-radius:4px;display:grid;grid-template-columns:repeat(3,4px);grid-template-rows:repeat(3,4px);gap:3px;justify-content:center;align-content:center}
+.waffle i{background:#fff;border-radius:1px;display:block}
+.waffle:hover{background:rgba(255,255,255,.18)}
+.logo{display:flex;align-items:center;gap:8px;margin-left:10px;cursor:pointer;user-select:none}
+.logo .mark{width:26px;height:26px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center}
+.logo .mark b{color:var(--k3-top);font-size:14px;font-weight:800}
+.logo .name{font-size:18px;font-weight:700;letter-spacing:1px}
+.logo .ed{font-size:11px;border:1px solid rgba(255,255,255,.75);border-radius:3px;padding:0 5px;line-height:17px}
+.env{margin-left:18px;font-size:12px;opacity:.9;white-space:nowrap}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:18px;position:relative}
+.top-right .org,.top-right .dc{font-size:14px;cursor:default;white-space:nowrap}
+.top-right .org::after,.top-right .user::after{content:"";display:inline-block;margin-left:6px;vertical-align:middle;border:4px solid transparent;border-top-color:#fff;border-bottom:0}
+.ico{position:relative;width:20px;height:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px}
+.ico .dot{position:absolute;top:-6px;right:-8px;min-width:15px;height:15px;border-radius:8px;background:#ff4d4f;font-size:10px;line-height:15px;text-align:center;padding:0 3px}
+.top-right .user{cursor:pointer;font-size:14px;position:relative}
+.umenu{display:none;position:absolute;top:36px;right:0;background:#fff;border:1px solid var(--k3-line);box-shadow:0 4px 14px rgba(0,0,0,.16);border-radius:2px;min-width:170px;z-index:60}
+.umenu.show{display:block}
+.umenu a{display:block;padding:10px 16px;color:var(--k3-tool);font-size:13px;cursor:pointer;text-decoration:none}
+.umenu a:hover{background:#f0f5fe;color:var(--k3-active)}
+
+/* 标签条：现网 #F5F7FB / 30px，当前标签蓝字加粗 */
+.tabbar{height:32px;background:var(--k3-tabbar);display:flex;align-items:flex-end;padding:0 6px;flex-shrink:0;border-bottom:1px solid var(--k3-line);overflow:hidden}
+.tabbar .home{width:34px;height:30px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#7c8aa0;border-radius:4px 4px 0 0;flex-shrink:0}
+.tabbar .home svg{width:16px;height:16px;fill:currentColor}
+.tabbar .home.on{background:#fff;color:var(--k3-active)}
+.tabbar .tab{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px 0 14px;margin-left:2px;border-radius:4px 4px 0 0;cursor:pointer;color:#515967;white-space:nowrap;font-size:13px;max-width:200px}
+.tabbar .tab:hover{background:#e9eef7}
+.tabbar .tab.on{background:#fff;color:var(--k3-active);font-weight:700;font-size:14px;border-top:2px solid var(--k3-active);height:31px}
+.tabbar .tab .x{width:16px;height:16px;line-height:15px;text-align:center;border-radius:50%;font-size:14px;color:#98a4b6;font-weight:400}
+.tabbar .tab .x:hover{background:#d8e2f2;color:#333}
+
+.content{flex:1;min-height:0;position:relative;background:var(--k3-body)}
+.content iframe{position:absolute;inset:0;width:100%;height:100%;border:none;background:var(--k3-body)}
+
+/* 应用菜单抽屉 */
+.drawer-mask{display:none;position:fixed;left:0;right:0;top:48px;bottom:0;background:rgba(0,0,0,.25);z-index:40}
+.drawer-mask.show{display:block}
+.drawer{position:fixed;left:0;top:48px;bottom:0;width:300px;background:#fff;box-shadow:4px 0 16px rgba(0,0,0,.18);transform:translateX(-102%);transition:transform .18s;z-index:45;overflow-y:auto;padding:6px 0 20px}
+.drawer.show{transform:none}
+.drawer .grp{padding:14px 20px 6px;font-size:12px;color:#8a95a5;font-weight:700}
+.drawer a{display:flex;align-items:center;justify-content:space-between;padding:0 20px 0 28px;height:36px;color:var(--k3-tool);cursor:pointer;text-decoration:none;font-size:13px}
+.drawer a:hover{background:#f0f5fe;color:var(--k3-active)}
+.drawer a.active{color:var(--k3-active);font-weight:700;background:#eaf2ff}
+.drawer .nw{font-size:10px;background:#e8a33d;color:#fff;border-radius:8px;padding:0 6px;line-height:16px;font-weight:400}
+.drawer .legend{margin:16px 20px 0;padding:8px 10px;font-size:11px;line-height:1.7;color:#8a95a5;background:var(--k3-body);border:1px dashed #cfd8e4;border-radius:2px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <button class="waffle" id="btnMenu" type="button" title="应用菜单"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></button>
+  <div class="logo" id="logo" title="回到首页"><div class="mark"><b>金</b></div><div class="name">金蝶云·星空</div><div class="ed">旗舰版</div></div>
+  <div class="env">二次开发演示 · 数据均为模拟，不连任何真实系统</div>
+  <div class="top-right">
+    <span class="dc">演示账套</span>
+    <span class="org">演示组织（深圳）</span>
+    <span class="ico" title="搜索">&#128269;</span>
+    <span class="ico" title="消息">&#128276;<span class="dot">3</span></span>
+    <span class="ico" title="帮助">&#10068;</span>
+    <span class="user" id="btnUser">demo
+      <div class="umenu" id="umenu">
+        <a id="btnReset">恢复演示数据</a>
+        <a id="btnHome">回到演示导览</a>
+      </div>
+    </span>
+  </div>
+</div>
+<div class="tabbar" id="tabbar"></div>
+<div class="content"><iframe id="mainFrame" src="about:blank"></iframe></div>
+
+<div class="drawer-mask" id="dmask"></div>
+<div class="drawer" id="drawer"></div>
+
+<script>
+(function () {
+  var HOME = { url: '00_导览.html', tab: '演示导览' };
+  var MENU = [
+    { grp: '导览', items: [ { url: '00_导览.html', tab: '演示导览', nw: '' } ] },
+    { grp: '销售管理', items: [
+      { url: '09_销售订单列表.html', tab: '销售订单列表', nw: '新增 · 第1项' },
+      { url: '01_销售订单.html', tab: '销售订单', nw: '新增 · 第1项' },
+      { url: '10_下游单据下查.html', tab: '销售订单 - 下查', nw: '新增 · 第1项' },
+      { url: '02_变更记录与待办.html', tab: '变更记录与待办', nw: '新增 · 第1项' },
+      { url: '04_订单进度看板.html', tab: '订单进度看板', nw: '新增 · 第2项' } ] },
+    { grp: '计划生产', items: [ { url: '03_MRP运算.html', tab: 'MRP运算', nw: '新增 · 第2项' } ] },
+    { grp: '库存管理', items: [
+      { url: '05_库存与呆滞.html', tab: '库存与呆滞', nw: '新增 · 第2项' },
+      { url: '06_动态盘点.html', tab: '动态盘点', nw: '新增 · 第3项' },
+      { url: '07_调拨退料.html', tab: '调拨退料', nw: '新增 · 第4项' } ] },
+    { grp: '方案', items: [ { url: '08_方案确认单.html', tab: '方案确认单', nw: '' } ] }
+  ];
+  var frame = document.getElementById('mainFrame');
+  var tabbar = document.getElementById('tabbar');
+  var drawer = document.getElementById('drawer');
+  var dmask = document.getElementById('dmask');
+  var tabs = [];   /* 不含首页：{url, tab} */
+  var cur = HOME.url;
+
+  function fileOf(u) { return String(u || '').split('?')[0].split('#')[0].split('/').pop(); }
+  function titleOf(url) {
+    var t = '';
+    MENU.forEach(function (g) { g.items.forEach(function (it) { if (fileOf(it.url) === fileOf(url)) t = it.tab; }); });
+    return t;
+  }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  function renderTabs() {
+    var h = '<div class="home' + (fileOf(cur) === fileOf(HOME.url) ? ' on' : '') + '" id="tabHome" title="首页（演示导览）"><svg viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3z"/></svg></div>';
+    tabs.forEach(function (t, i) {
+      h += '<div class="tab' + (fileOf(t.url) === fileOf(cur) ? ' on' : '') + '" data-i="' + i + '"><span>' + esc(t.tab) + '</span><span class="x" data-x="' + i + '" title="关闭">&times;</span></div>';
+    });
+    tabbar.innerHTML = h;
+  }
+  function renderDrawer() {
+    var h = '';
+    MENU.forEach(function (g) {
+      h += '<div class="grp">' + g.grp + '</div>';
+      g.items.forEach(function (it) {
+        h += '<a data-url="' + it.url + '" data-tab="' + it.tab + '" class="' + (fileOf(it.url) === fileOf(cur) ? 'active' : '') + '">' + it.tab + (it.nw ? '<span class="nw">' + it.nw + '</span>' : '') + '</a>';
+      });
+    });
+    h += '<div class="legend">橙色虚线框 + "新增" = 本次二次开发做的部分；灰色按钮 = 金蝶原有功能，演示不操作。</div>';
+    drawer.innerHTML = h;
+  }
+  function closeDrawer() { drawer.classList.remove('show'); dmask.classList.remove('show'); }
+  function show(url) {
+    cur = url;
+    var base = String(url).replace(/([?&])_=\d+/, '').replace(/[?&]$/, '');
+    frame.src = base + (base.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now();
+    try { history.replaceState(null, '', '#' + fileOf(url)); } catch (e) {}
+    renderTabs(); renderDrawer();
+  }
+
+  window.loadPage = function (url, tab) {
+    var f = fileOf(url);
+    if (f !== fileOf(HOME.url)) {
+      var found = false;
+      tabs.forEach(function (t) { if (fileOf(t.url) === f) found = true; });
+      if (!found) {
+        if (tabs.length >= 9) tabs.shift();
+        tabs.push({ url: url, tab: tab || titleOf(url) || '页面' });
+      }
+    }
+    show(url);
+  };
+
+  tabbar.addEventListener('click', function (e) {
+    var x = e.target.closest('[data-x]');
+    if (x) {
+      e.stopPropagation();
+      var i = +x.dataset.x, closing = tabs[i];
+      tabs.splice(i, 1);
+      if (fileOf(closing.url) === fileOf(cur)) {
+        var nb = tabs[i] || tabs[i - 1];
+        show(nb ? nb.url : HOME.url);
+      } else { renderTabs(); }
+      return;
+    }
+    if (e.target.closest('#tabHome')) { show(HOME.url); return; }
+    var t = e.target.closest('.tab');
+    if (t) show(tabs[+t.dataset.i].url);
+  });
+  drawer.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-url]');
+    if (!a) return;
+    closeDrawer();
+    window.loadPage(a.dataset.url, a.dataset.tab);
+  });
+  document.getElementById('btnMenu').addEventListener('click', function () {
+    var on = !drawer.classList.contains('show');
+    drawer.classList.toggle('show', on); dmask.classList.toggle('show', on);
+  });
+  dmask.addEventListener('click', closeDrawer);
+  document.getElementById('logo').addEventListener('click', function () { show(HOME.url); });
+
+  var umenu = document.getElementById('umenu');
+  document.getElementById('btnUser').addEventListener('click', function (e) { e.stopPropagation(); umenu.classList.toggle('show'); });
+  document.addEventListener('click', function () { umenu.classList.remove('show'); });
+  document.getElementById('btnHome').addEventListener('click', function () { show(HOME.url); });
+  document.getElementById('btnReset').addEventListener('click', function () {
+    if (!confirm('确认恢复演示数据？你刚才改的订单、盘点、调拨等内容会回到初始样例。')) return;
+    LJ.reset();
+    show(cur);
+  });
+
+  /* 子页通过消息要求切页（双击 file:// 打开时用这条路） */
+  window.addEventListener('message', function (ev) {
+    var d = ev.data || {};
+    if (d.type === 'ljNav' && d.url) window.loadPage(d.url, d.tab);
+  });
+
+  var first = decodeURIComponent((location.hash || '').replace('#', ''));
+  var ok = false;
+  MENU.forEach(function (g) { g.items.forEach(function (it) { if (it.url === first) ok = true; }); });
+  window.loadPage(ok ? first : HOME.url, ok ? titleOf(first) : HOME.tab);
+})();
+</script>
+</body>
+</html>

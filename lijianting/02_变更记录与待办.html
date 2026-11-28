@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>变更记录与待办</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  .logrow{cursor:pointer}
+  .pv-fail{background:#fde8e6;color:#b02a1c;border-radius:4px;padding:8px 12px;margin-bottom:10px}
+  /* 对齐星空列表页：白底文字菜单 + 我的方案按钮 + 快捷过滤 + 蓝链接 + 分页条 */
+  .page{padding:0 0 48px}
+  .page > #head{margin:14px 19px 0}
+  .k3-chip .cnt{background:#fde8e6;color:#b02a1c;border-radius:9px;font-size:11px;padding:0 6px;margin-left:4px}
+  .k3-quick b{font-size:15px;color:#b02a1c}
+  .k3-quick select{width:120px;height:23px}
+  .k3-note{padding:6px 19px;font-size:12px;color:#5c7390;background:#f8fbfe;border-top:1px solid var(--k3-line);border-bottom:1px solid var(--k3-line);line-height:1.8}
+  .k3-grid td.wrap{min-width:180px;white-space:normal}
+  .k3-grid tr.logrow:hover td{background:#e8f1ff}
+</style>
+</head>
+<body>
+<div class="page">
+  <div id="head"></div>
+
+  <div>
+    <div class="k3-menubar" id="k3bar">
+      <span class="mi off" data-k3="1">过滤</span>
+      <span class="mi" id="btnRefresh">刷新</span>
+      <span class="sep"></span>
+      <span class="mi dd off" data-k3="1">业务操作</span>
+      <span class="mi dd off" data-k3="1">业务查询</span>
+      <span class="mi off" data-k3="1">导出</span>
+      <span class="mi off" data-k3="1">打印</span>
+      <span class="sep"></span>
+      <span class="mi dd off" data-k3="1">选项</span>
+      <span class="mi off" data-k3="1">退出</span>
+    </div>
+    <div class="k3-scheme" id="tabs">
+      <span class="lbl">我的方案</span>
+      <button class="k3-chip tab on" type="button" data-tab="logs">变更记录</button>
+      <button class="k3-chip tab" type="button" data-tab="todos">待人工处理清单<span class="cnt" id="cnt">0</span></button>
+    </div>
+
+    <!-- 变更记录 -->
+    <div id="paneLogs">
+      <div class="k3-quick"><span class="lbl">快捷过滤</span><span class="dim">每次在销售订单上点「保存」（不管成功还是回滚），都会在这里留一条。</span></div>
+      <div class="k3-note">点蓝色订单号或点一行，可以看当时改了什么、下游单据怎么处理的。</div>
+      <div class="table-wrap">
+        <table class="k3-grid">
+          <thead><tr><th class="ck"><input type="checkbox"></th><th>时间</th><th>订单</th><th>操作人</th><th>结果</th><th>摘要</th><th>操作</th></tr></thead>
+          <tbody id="logsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 待人工处理清单 -->
+    <div id="paneTodos" style="display:none">
+      <div class="k3-quick">
+        <span class="lbl">快捷过滤</span>
+        <span>待处理 <b id="pendNum">0</b> 条</span>
+        <span class="dim" id="doneNum"></span>
+        <span>状态</span>
+        <select id="flt"><option value="all">全部</option><option value="pending" selected>只看待处理</option><option value="done">只看已处理</option></select>
+      </div>
+      <div class="k3-note">系统自动改不了、或者改了会出问题的，都放在这里等人看。包括订单变更转来的，也包括「MRP 运算前清理」转来的。处理完点「标记已处理」。</div>
+      <div class="table-wrap">
+        <table class="k3-grid">
+          <thead><tr><th class="ck"><input type="checkbox"></th><th>时间</th><th>来源</th><th>单据 / 条码号</th><th>类型</th><th>说明</th><th>建议做法</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="todosBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="k3-pager" id="pager"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var esc = LJU.esc, fmt = LJU.fmt;
+  var curTab = location.hash === '#todos' ? 'todos' : 'logs';
+
+  function resultTag(r) {
+    r = String(r || '');
+    if (r === '成功') return 'ok';
+    if (r.indexOf('失败') >= 0 || r.indexOf('回滚') >= 0) return 'err';
+    return 'blue';
+  }
+  function isDone(t) { return t.state === '已处理'; }
+
+  function actTable(log) {
+    var h = '<table><thead><tr><th>类型</th><th>单据号</th><th>物料</th><th class="num">原数量</th><th class="num">新数量</th><th class="num">已执行</th><th>规则</th><th>处理结果</th></tr></thead><tbody>';
+    (log.actions || []).forEach(function (a) {
+      var before = a.addLine || a.mrpOnly ? '—' : fmt(a.before);
+      var after = a.mrpOnly ? '+' + fmt(a.after) : fmt(a.after);
+      h += '<tr class="row-' + esc(a.kind) + '"><td>' + esc(a.type) + '</td><td>' + esc(a.no) + '</td><td>' + esc(a.code + ' ' + a.name) + '</td>' +
+        '<td class="num">' + before + '</td><td class="num">' + after + ' ' + esc(a.unit) + '</td><td class="num">' + (a.addLine || a.mrpOnly ? '—' : fmt(a.done)) + '</td>' +
+        '<td>' + esc(a.rule) + '</td><td class="wrap">' + esc(a.result) + '</td></tr>';
+    });
+    (log.bars || []).forEach(function (b) {
+      h += '<tr class="row-' + esc(b.kind) + '"><td>条码</td><td>' + esc(b.no) + '</td><td>' + esc(b.name) + '</td><td class="num">' + fmt(b.qty) + '</td><td class="num">—</td><td class="num">—</td><td>' + esc(b.rule) + '</td><td class="wrap">' + esc(b.result) + '</td></tr>';
+    });
+    if (!(log.actions || []).length && !(log.bars || []).length) h += '<tr><td colspan="8" class="empty">下游单据不受影响</td></tr>';
+    return h + '</tbody></table>';
+  }
+
+  function showLog(id) {
+    var log = LJ.state().logs.filter(function (l) { return l.id === id; })[0];
+    if (!log) return;
+    var h = '';
+    if (String(log.result).indexOf('失败') >= 0) h += '<div class="pv-fail"><b>这次保存失败，已整笔回滚。</b>销售订单没有改，下游单据一张都没动。</div>';
+    h += '<p class="dim">' + esc(log.time) + '　订单 ' + esc(log.billNo) + '　操作人 ' + esc(log.user) + '　结果：<span class="tag ' + resultTag(log.result) + '">' + esc(log.result) + '</span></p>';
+    h += '<h4>① 本次变更</h4><table><thead><tr><th>改什么</th><th>改前</th><th>改后</th></tr></thead><tbody>';
+    (log.diff || []).forEach(function (d) { h += '<tr><td>' + esc(d.what) + '</td><td>' + esc(d.before) + '</td><td>' + esc(d.after) + '</td></tr>'; });
+    h += '</tbody></table>';
+    h += '<h4>② 下游单据处理明细' + (String(log.result).indexOf('失败') >= 0 ? ' <span class="dim">（这是当时试算的结果，因为失败，实际一张都没改）</span>' : '') + '</h4><div class="table-wrap">' + actTable(log) + '</div>';
+    h += '<h4>③ 备注</h4><div>' + esc(log.note || '—') + '</div>';
+    LJU.openDlg({ title: '变更明细 · ' + log.billNo, wide: true, okText: null, cancelText: '关闭', body: h });
+  }
+
+  function renderLogs() {
+    var logs = LJ.state().logs;
+    var h = '';
+    logs.forEach(function (l) {
+      h += '<tr class="logrow" data-id="' + esc(l.id) + '"><td class="ck"><input type="checkbox"></td><td>' + esc(l.time) + '</td><td class="link">' + esc(l.billNo) + '</td><td>' + esc(l.user) + '</td>' +
+        '<td><span class="tag ' + resultTag(l.result) + '">' + esc(l.result) + '</span></td><td class="wrap">' + esc(l.summary || '—') + '</td>' +
+        '<td><button class="btn sm" type="button" data-id="' + esc(l.id) + '">查看明细</button></td></tr>';
+    });
+    document.getElementById('logsBody').innerHTML = h || '<tr><td colspan="7" class="empty">还没有变更，去<a href="#" id="goOrder" style="color:var(--k3-active)">销售订单</a>改一改</td></tr>';
+    setPager(logs.length);
+    var g = document.getElementById('goOrder');
+    if (g) g.onclick = function (e) { e.preventDefault(); LJU.nav('01_销售订单.html', '销售订单'); };
+  }
+
+  function renderTodos() {
+    var todos = LJ.state().todos, f = document.getElementById('flt').value;
+    var pend = todos.filter(function (t) { return !isDone(t); }).length;
+    document.getElementById('pendNum').textContent = pend;
+    document.getElementById('cnt').textContent = pend;
+    document.getElementById('cnt').style.display = pend ? '' : 'none';
+    document.getElementById('doneNum').textContent = '已处理 ' + (todos.length - pend) + ' 条';
+    var h = '', shown = 0;
+    todos.forEach(function (t, idx) {
+      if (f === 'pending' && isDone(t)) return;
+      if (f === 'done' && !isDone(t)) return;
+      var no = t.docNo || t.no || t.billNo || '—';
+      shown++;
+      h += '<tr><td class="ck"><input type="checkbox"></td><td>' + esc(t.time) + '</td><td>' + esc(t.src || '—') + '</td><td>' + esc(no) + '</td><td>' + esc(t.type || '—') + '</td>' +
+        '<td class="wrap">' + esc(t.desc || '—') + '</td><td class="wrap">' + esc(t.suggest || '—') + '</td>' +
+        '<td><span class="tag ' + (isDone(t) ? 'ok' : 'warn') + '">' + esc(t.state || '待处理') + '</span></td>' +
+        '<td>' + (isDone(t) ? '<span class="dim">—</span>' : '<button class="btn sm primary" type="button" data-done="' + idx + '">标记已处理</button>') + '</td></tr>';
+    });
+    document.getElementById('todosBody').innerHTML = h || '<tr><td colspan="9" class="empty">' + (todos.length ? '这个筛选下没有记录' : '目前没有待人工处理的事项') + '</td></tr>';
+    if (curTab === 'todos') setPager(shown);
+  }
+  function setPager(n) {
+    document.getElementById('pager').innerHTML = '<span>已选 0 行</span><span>第 <input type="text" value="1" readonly> 页 / 共 1 页</span><span>每页显示 <input type="text" value="1500" readonly style="width:52px"> 行 / 共 ' + n + ' 行</span>';
+  }
+
+  function showTab(t) {
+    curTab = t;
+    document.getElementById('paneLogs').style.display = t === 'logs' ? '' : 'none';
+    document.getElementById('paneTodos').style.display = t === 'todos' ? '' : 'none';
+    var tabs = document.querySelectorAll('#tabs .tab');
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-tab') === t);
+    renderAll();
+  }
+  function renderAll() { renderLogs(); renderTodos(); }
+
+  document.getElementById('head').innerHTML = LJU.pageHead('变更记录与待办', '新增功能',
+    '本页对应评估方案<b>第 1 项</b>（规则 A1～A11）：每次改订单都留痕，系统自己搞不定的事（多收的货、已领的料、没用的条码等）集中放在「待人工处理清单」里，不会悄悄漏掉；' +
+    '第 2 项「MRP 运算前清理」转人工的工单也放这里。');
+
+  document.getElementById('tabs').addEventListener('click', function (e) {
+    var t = e.target && e.target.getAttribute ? e.target.closest('.tab') : null;
+    if (t) showTab(t.getAttribute('data-tab'));
+  });
+  document.getElementById('logsBody').addEventListener('click', function (e) {
+    if (e.target && e.target.tagName === 'INPUT') return;          // 点复选框不弹明细
+    var tr = e.target && e.target.closest ? e.target.closest('tr[data-id]') : null;
+    if (tr) showLog(tr.getAttribute('data-id'));
+  });
+  document.getElementById('k3bar').addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.getAttribute && t.getAttribute('data-k3')) LJU.toast('金蝶原有功能，演示不操作');
+  });
+  document.getElementById('btnRefresh').onclick = function () { LJ.reload(); renderAll(); LJU.toast('已刷新', 'ok'); };
+  document.querySelectorAll('.k3-grid thead input[type=checkbox]').forEach(function (all) {
+    all.onchange = function () {
+      var tb = all.closest('table').querySelector('tbody');
+      tb.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = all.checked; });
+    };
+  });
+  document.getElementById('todosBody').addEventListener('click', function (e) {
+    var idx = e.target && e.target.getAttribute ? e.target.getAttribute('data-done') : null;
+    if (idx === null || idx === '') return;
+    var t = LJ.state().todos[Number(idx)];
+    if (!t) return;
+    t.state = '已处理';
+    LJ.save();
+    LJU.toast('已标记为已处理', 'ok');
+    renderTodos();
+  });
+  document.getElementById('flt').onchange = renderTodos;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    LJ.reload();
+    renderAll();
+  });
+
+  showTab(curTab);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>销售订单列表</title>
+<link rel="stylesheet" href="common.css">
+<script src="data.js"></script>
+<script src="common.js"></script>
+<style>
+  /* 页内只放三样：列表容器滚动、新增分组的橙色、少量收紧的列距 */
+  html,body{overflow-x:hidden}
+  .wrap{overflow:auto;background:#fff;border-top:1px solid var(--k3-line)}
+  .k3-grid th,.k3-grid td{padding:0 4px;font-size:12px}
+  .k3-grid th.ck,.k3-grid td.ck{width:26px;padding:0 4px}
+  .k3-grid thead tr.grp th{height:24px;background:var(--k3-body);border-bottom:0;padding:0}
+  .k3-grid thead tr.grp th.newcol{background:#e8a33d;color:#fff;text-align:center;font-size:12px}
+  .k3-grid td.nw{background:#fffaf0}
+  .k3-grid th.newcol{border-bottom:2px solid #e8a33d}
+  .k3-grid tr.first td{border-top:1px solid #dde4ee}
+  .k3-grid tr.footrow td{height:36px;background:var(--k3-foot);color:#555;border-top:1px solid var(--k3-line);border-bottom:0;font-weight:600}
+  .newnote{font-size:12px;color:#a35a00;background:#fffaf0;border-top:1px dashed #e8a33d;padding:5px 14px}
+  .newnote b{color:#e8a33d}
+  .newnote a{color:var(--k3-active);cursor:pointer}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var filt = { bill: '', cust: '' };   /* 快捷过滤关键字 */
+  var onlyShip = false;                /* 方案「待发货的订单(90天)」：只看我们做了进度回写的订单 */
+  var selected = {};                   /* 已选行：key = 单据号|行号 */
+  var shown = [];                      /* 当前显示的明细行 */
+
+  var SCHEMES = ['默认方案（个人）', '今天', '本周', '本月', '待发货的订单(90天)', '逾期未发货的销售订单',
+    '待审核的订单(90天)', '客户销售分析（轻分析）', '销售订单宽表默认方案', '待运算'];
+  var TOOLS = [
+    ['过滤'], ['刷新', 'real'], 'sep',
+    ['新增', 'dd'], ['@board'], ['@todo'], ['删除'], ['提交', 'dd'], ['审核', 'dd'], 'sep',
+    ['下推'], ['关联查询', 'dd'], ['业务操作', 'dd'], ['业务查询', 'dd'], 'sep',
+    ['预留', 'dd'], ['获取即时库存'], 'sep',
+    ['获取可用量'], 'sep',
+    ['轻分析'], ['选项', 'dd'], 'sep',
+    ['退出']
+  ];
+
+  function esc(s) { return LJU.esc(s); }
+
+  /* 订单数据：主订单取实时状态，陪衬订单写死；board 里的订单号、客户、数量与进度看板对上 */
+  function buildOrders() {
+    var st = LJ.reload();
+    try { LJ.syncBoard(); } catch (e) {}
+    var o = st.order, boardQty = {}, boardCust = {};
+    st.board.forEach(function (b) {
+      boardCust[b.soNo] = b.cust;
+      b.rows.forEach(function (r) { if (r.kind === '产成品') boardQty[b.soNo] = r.qty; });
+    });
+    var list = [
+      { no: o.billNo, type: o.type || '标准销售订单', status: o.status, date: o.date, cust: o.customer, dept: '销售一部',
+        lines: [{ code: o.matCode, name: o.matName, unit: o.unit, qty: o.qty, due: '2026-12-01' }] },
+      { no: 'XSDD261126003', type: '样品销售订单', status: '已提交', date: '2026-11-26', cust: '示例客户 · 华东电商', dept: '销售二部',
+        lines: [{ code: 'CCPRT00812', name: '酸奶味软糖 30粒/袋', unit: '袋', qty: 120, due: '2026-12-03' }] },
+      { no: 'XSDD261125002', type: '标准销售订单', status: '已审核', date: '2026-11-25', cust: boardCust['XSDD261125002'] || '示例客户 · 西南连锁', dept: '销售二部',
+        lines: [{ code: 'CCPRT00903', name: '橙子味软糖 40g/袋', unit: '袋', qty: boardQty['XSDD261125002'] || 5000, due: '2026-12-10' },
+                { code: 'CCPRT00812', name: '酸奶味软糖 30粒/袋', unit: '袋', qty: 800, due: '2026-12-10' }] },
+      { no: 'XSDD261124005', type: '批量销售订单', status: '暂存', date: '2026-11-24', cust: '示例客户 · 华北经销', dept: '销售三部',
+        lines: [{ code: 'CCPRT01042', name: '凯旋软糖西瓜味 50粒/瓶', unit: '瓶', qty: 1000, due: '2026-12-15' },
+                { code: 'CCPRT00903', name: '橙子味软糖 40g/袋', unit: '袋', qty: 600, due: '2026-12-15' },
+                { code: 'CCPRT00812', name: '酸奶味软糖 30粒/袋', unit: '袋', qty: 400, due: '2026-12-20' }] },
+      { no: 'XSDD261120003', type: '标准销售订单', status: '已审核', date: '2026-11-20', cust: boardCust['XSDD261120003'] || '示例客户 · 华中商超', dept: '销售一部',
+        lines: [{ code: 'CCPRT00812', name: '酸奶味软糖 30粒/袋', unit: '袋', qty: boardQty['XSDD261120003'] || 3000, due: '2026-12-05' }] },
+      { no: 'XSDD261118008', type: '受托加工销售', status: '已审核', date: '2026-11-18', cust: '示例客户 · 西北特通', dept: '销售三部',
+        lines: [{ code: 'CCPRT01042', name: '凯旋软糖西瓜味 50粒/瓶', unit: '瓶', qty: 300, due: '2026-12-08' }] }
+    ];
+    /* 生产进度：从 board 取同一订单、同一物料的产成品行 */
+    list.forEach(function (od) {
+      var bo = st.board.filter(function (b) { return b.soNo === od.no; })[0];
+      od.hasBoard = !!bo;
+      od.lines.forEach(function (ln) {
+        ln.prog = null;
+        if (!bo) return;
+        bo.rows.forEach(function (r) { if (r.kind === '产成品' && r.code === ln.code) ln.prog = r; });
+      });
+    });
+    return list;
+  }
+
+  function pct(a, b) { return b > 0 ? (Math.round(a / b * 1000) / 10).toFixed(1) + '%' : '—'; }
+  function dash(v) { return v === null || v === undefined ? '—' : LJU.fmt(v); }
+
+  function toolbar() {
+    var h = '<div class="k3-menubar">';
+    TOOLS.forEach(function (t) {
+      if (t === 'sep') { h += '<span class="sep"></span>'; return; }
+      var n = t[0], f = t[1] || '';
+      if (n === '@board') { h += '<button class="mi newfn" type="button" data-go="04_订单进度看板.html" data-tab="订单进度看板">订单进度看板</button>'; return; }
+      if (n === '@todo') { h += '<button class="mi newfn" type="button" data-go="02_变更记录与待办.html" data-tab="变更记录与待办">变更待办</button>'; return; }
+      if (n === '刷新') { h += '<button class="mi" type="button" id="btnRefresh">刷新</button>'; return; }
+      h += '<button class="mi' + (f === 'dd' ? ' dd' : '') + ' off" type="button" data-off="1">' + esc(n) + '</button>';
+    });
+    return h + '</div>';
+  }
+
+  function schemeRow() {
+    var h = '<div class="k3-scheme"><span class="lbl">我的方案</span>';
+    SCHEMES.forEach(function (s, i) {
+      var on = onlyShip ? (i === 4) : (i === 0);
+      h += '<button class="k3-chip' + (on ? ' on' : '') + '" type="button" data-sch="' + i + '">' + esc(s) + '</button>';
+    });
+    return h + '</div>';
+  }
+
+  function quickRow() {
+    return '<div class="k3-quick"><span class="lbl">快捷过滤</span>' +
+      '<select id="selF"><option>单据编号</option></select><span>包含</span>' +
+      '<input type="text" id="qBill" placeholder="请输入关键字后回车查询" value="' + esc(filt.bill) + '">' +
+      '<select id="selC"><option>客户</option></select><span>等于</span>' +
+      '<input type="text" id="qCust" placeholder="请输入关键字后回车查询" value="' + esc(filt.cust) + '">' +
+      '<button class="go" type="button" id="btnGo" title="查询"><svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:middle"><circle cx="6" cy="6" r="4.2" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M9.2 9.2L13 13" stroke="#fff" stroke-width="1.6"/></svg></button>' +
+      '<a id="lkSave">保存</a><a id="lkReset">重置</a></div>';
+  }
+
+  var NEWCOLS = ['汇报数', '入库数', '良品入库', '工单收率'];
+
+  function gridHtml(orders) {
+    shown = [];
+    var body = '', sum = 0;
+    orders.forEach(function (od) {
+      od.lines.forEach(function (ln, i) {
+        var key = od.no + '|' + (i + 1);
+        shown.push(key);
+        sum += ln.qty;
+        var p = ln.prog, first = i === 0;
+        body += '<tr class="' + (first ? 'first' : '') + (selected[key] ? ' sel' : '') + '" data-key="' + esc(key) + '" data-no="' + esc(od.no) + '">' +
+          '<td class="ck"><input type="checkbox"' + (selected[key] ? ' checked' : '') + '></td>' +
+          '<td>' + (first ? esc(od.date) : '') + '</td>' +
+          '<td>' + (first ? esc(od.type) : '') + '</td>' +
+          (first ? '<td class="link" data-open="1">' + esc(od.no) + '</td>' : '<td></td>') +
+          '<td>' + (first ? esc(od.status) : '') + '</td>' +
+          '<td>' + (first ? esc(od.cust) : '') + '</td>' +
+          '<td>' + (first ? esc(od.dept) : '') + '</td>' +
+          '<td>' + (first ? '未关闭' : '') + '</td>' +
+          '<td>' + esc(ln.code) + '</td>' +
+          '<td>' + esc(ln.name) + '</td>' +
+          '<td>' + esc(ln.unit) + '</td>' +
+          '<td class="num">' + LJU.fmt(ln.qty) + '</td>' +
+          '<td>' + esc(ln.unit) + '</td>' +
+          '<td class="num">' + LJU.fmt(ln.qty) + '</td>' +
+          '<td>' + esc(ln.due) + '</td>' +
+          '<td>正常</td>' +
+          '<td class="num nw">' + (p ? LJU.fmt(p.reported) : '—') + '</td>' +
+          '<td class="num nw">' + (p ? LJU.fmt(p.good + p.bad) : '—') + '</td>' +
+          '<td class="num nw">' + (p ? LJU.fmt(p.good) : '—') + '</td>' +
+          '<td class="num nw">' + (p ? pct(p.good, p.reported) : '—') + '</td>' +
+          '</tr>';
+      });
+    });
+    if (!shown.length) body = '<tr><td colspan="20" class="empty">没有符合条件的订单</td></tr>';
+    var heads = ['日期', '单据类型', '单据编号', '单据状态', '客户', '销售部门', '关闭状态', '物料编码', '物料名称', '销售单位', '销售数量', '计价单位', '计价数量', '要货日期', '业务关闭'];
+    var numCols = { '销售数量': 1, '计价数量': 1 };
+    var th = '<th class="ck"><input type="checkbox" id="ckAll"></th>';
+    heads.forEach(function (n) { th += '<th' + (numCols[n] ? ' class="num"' : '') + '>' + n + '</th>'; });
+    NEWCOLS.forEach(function (n) { th += '<th class="newcol num">' + n + '</th>'; });
+    var foot = '<tr class="footrow"><td></td><td>合计</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>' +
+      '<td class="num">' + LJU.fmt(sum) + '</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+    return '<div class="wrap"><table class="k3-grid"><thead><tr class="grp"><th colspan="16"></th><th class="newcol" colspan="4">生产进度（新增）</th></tr>' +
+      '<tr>' + th + '</tr></thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
+  }
+
+  function pagerHtml() {
+    var n = Object.keys(selected).filter(function (k) { return shown.indexOf(k) >= 0; }).length;
+    return '<div class="k3-pager"><span>已选 <span id="selN">' + n + '</span> 行</span><span>第 <input type="text" value="1" readonly> 页 / 共 1 页</span>' +
+      '<span>每页显示 <input type="text" value="1500" readonly style="width:52px"> 行 / 共 ' + shown.length + ' 行</span></div>';
+  }
+
+  function filtered(all) {
+    return all.filter(function (od) {
+      if (onlyShip && !od.hasBoard) return false;
+      if (filt.bill && od.no.toLowerCase().indexOf(filt.bill.toLowerCase()) < 0) return false;
+      if (filt.cust && od.cust.toLowerCase().indexOf(filt.cust.toLowerCase()) < 0) return false;
+      return true;
+    });
+  }
+
+  function render() {
+    /* 重绘前先记下输入框里还没回车的字和光标，重绘后放回去 */
+    var draft = {}, focusId = null, caret = 0;
+    ['qBill', 'qCust'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) {
+        draft[id] = el.value;
+        if (document.activeElement === el) { focusId = id; caret = el.selectionStart; }
+      }
+    });
+    var list = filtered(buildOrders());
+    var app = document.getElementById('app');
+    app.innerHTML = toolbar() + schemeRow() + quickRow() +
+      '<div class="newnote"><b>●</b> 橙色列为本次二次开发新增；完整看板见「<a id="lkBoard">订单进度看板</a>」</div>' +
+      gridHtml(list) + '<div id="pagerBox">' + pagerHtml() + '</div>';
+    bind();
+    Object.keys(draft).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && draft[id] !== '') el.value = draft[id];
+    });
+    if (focusId) {
+      var f = document.getElementById(focusId);
+      if (f) { f.focus(); try { f.setSelectionRange(caret, caret); } catch (e) {} }
+    }
+  }
+
+  function refreshPager() { document.getElementById('pagerBox').innerHTML = pagerHtml(); }
+
+  function openOrder() { LJU.nav('01_销售订单.html', '销售订单'); }
+
+  function applyFilter() {
+    filt.bill = document.getElementById('qBill').value.trim();
+    filt.cust = document.getElementById('qCust').value.trim();
+    render();
+  }
+
+  function bind() {
+    var app = document.getElementById('app');
+    app.querySelectorAll('[data-off]').forEach(function (b) {
+      b.onclick = function () { LJU.toast('金蝶原有功能，演示不操作'); };
+    });
+    app.querySelectorAll('[data-go]').forEach(function (b) {
+      b.onclick = function () { LJU.nav(b.getAttribute('data-go'), b.getAttribute('data-tab')); };
+    });
+    document.getElementById('lkBoard').onclick = function () { LJU.nav('04_订单进度看板.html', '订单进度看板'); };
+    document.getElementById('btnRefresh').onclick = function () { render(); LJU.toast('已刷新', 'ok'); };
+    app.querySelectorAll('[data-sch]').forEach(function (b) {
+      b.onclick = function () {
+        var i = +b.getAttribute('data-sch');
+        if (i === 0) { onlyShip = false; render(); }
+        else if (i === 4) { onlyShip = true; render(); LJU.toast('已按「待发货的订单」显示：只列出做了生产进度回写的订单'); }
+        else LJU.toast('金蝶原有功能，演示不操作');
+      };
+    });
+    ['qBill', 'qCust'].forEach(function (id) {
+      document.getElementById(id).onkeydown = function (e) { if (e.key === 'Enter') applyFilter(); };
+    });
+    document.getElementById('btnGo').onclick = applyFilter;
+    document.getElementById('lkSave').onclick = function () { LJU.toast('金蝶原有功能，演示不操作'); };
+    document.getElementById('lkReset').onclick = function () {
+      filt.bill = ''; filt.cust = '';
+      document.getElementById('qBill').value = ''; document.getElementById('qCust').value = '';
+      render();
+    };
+
+    var all = document.getElementById('ckAll');
+    all.onchange = function () {
+      selected = {};
+      if (all.checked) shown.forEach(function (k) { selected[k] = true; });
+      app.querySelectorAll('tbody tr[data-key]').forEach(function (tr) {
+        tr.classList.toggle('sel', all.checked);
+        tr.querySelector('input').checked = all.checked;
+      });
+      refreshPager();
+    };
+    app.querySelectorAll('tbody tr[data-key]').forEach(function (tr) {
+      var key = tr.getAttribute('data-key');
+      tr.querySelector('input').onchange = function (e) {
+        if (e.target.checked) selected[key] = true; else delete selected[key];
+        tr.classList.toggle('sel', e.target.checked);
+        all.checked = shown.length > 0 && shown.every(function (k) { return selected[k]; });
+        refreshPager();
+      };
+      var link = tr.querySelector('td.link');
+      if (link) link.onclick = openOrder;
+      tr.ondblclick = openOrder;
+    });
+  }
+
+  render();
+  /* 回到本页（切标签、从订单页保存回来）时重读，保证数量是最新的 */
+  window.addEventListener('focus', function () { render(); });
+  window.addEventListener('pageshow', function () { render(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
+  window.addEventListener('storage', function () { render(); });
+})();
+</script>
+</body>
+</html>
