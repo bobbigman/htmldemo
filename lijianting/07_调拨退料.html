@@ -79,6 +79,9 @@
     $('app').innerHTML =
       LJU.pageHead('调拨退料与条码补建', '新增功能',
         '对应《开发评估方案》<b>第 4 项</b>（规则 D1～D7）：条码丢了、数量对不上、车间多领要退，都在 PDA 上点几下，系统自动生成金蝶标准单据，库存和条码一起跟着变。') +
+      '<div class="note" style="border:1px solid #e8a33d;border-radius:2px;margin-bottom:12px;background:#fffaf0;line-height:1.85;color:#7a4a00">' +
+      '请客户确认（动手前必须先答）：你们 PDA 上用的调拨退料与条码补建，是金蝶星空标准自带的，还是第三方另装的条码/盘点系统？' +
+      '</div>' +
       '<div class="rules">' +
       '<div><b>D2</b>　库存增减一律走标准单据（其他入库单 / 其他出库单 / 直接调拨单），不直接改数字。</div>' +
       '<div><b>D3</b>　财务科目沿用现有"其他入库 / 其他出库"凭证模板，不新设科目。</div>' +
