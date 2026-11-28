@@ -102,7 +102,10 @@
       '<th class="num">汇报数</th>' +
       '<th class="num nw">入库数<small>良品+不良</small></th><th class="num nw">良品入库</th><th class="num nw">不良品入库</th><th class="num nw">报废数</th>' +
       '<th class="num nw">呆滞数<small>物料维度参考值</small></th><th class="num nw">工单收率</th><th class="num nw">产率</th><th>操作</th>' +
-      '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="note" style="border-top:1px solid var(--k3-line);background:#f8fbfe">' +
+      '<b>关于「模拟汇报」按钮：</b>这是演示专用，正式系统里不会有。正式做法是车间在金蝶做生产汇报/入库，保存或审核后，销售订单和列表上的进度数字自动回写（B6）。演示接不上真实车间单据，所以用这个按钮假装刚报了一笔，方便当场看到汇报数、良品、收率跟着变。上线后仍走原来的汇报单，看板自己更新，不用再点模拟。' +
+      '</div></div>';
     document.getElementById('app').innerHTML = h;
     var kw = document.getElementById('kw');
     kw.addEventListener('input', function () {
