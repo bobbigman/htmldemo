@@ -54,6 +54,11 @@
     var h = LJU.pageHead('库存与呆滞', '新增功能',
       '对应评估方案第 2 项（B8～B12）：在现有库存报表上加一个「供应呆滞绩效管理」按钮，' +
       '按业务员 / 采购员 / PMC 汇总呆滞数据，并支持安全库存导入导出。只出汇总数据，不做打分和排名。');
+    h += '<div class="note" style="border:1px solid #c3d2e2;border-radius:2px;margin-bottom:12px;background:#f8fbfe;line-height:1.85">' +
+      '<b>呆滞怎么定（B8 / B9）：</b>库存供应呆滞数 = 库存数量 − 销售订单需求数量 − 安全库存（算出来为负就记 0）。' +
+      '大白话：库存大于「订单需求 + 安全库存」的那一块才叫呆滞；只比需求多、但还在安全库存里的，不算。' +
+      '按物料算，不拆到某一张销售订单；金额、账龄沿用客户现有呆滞/账龄分析表口径，不另造算法。' +
+      '</div>';
     h += '<div class="panel">' +
       '<div class="tabs">' +
         '<div class="tab' + (tab === 'inv' ? ' on' : '') + '" data-tab="inv">即时库存</div>' +
